@@ -21,7 +21,23 @@ const X = { p: new Vector3(), q: new Vector3() };
 let uid = 0;
 const AGILE = { lean: 2, quick: 1.7, bite: 1.2 }; // player handling
 const HUNTER = { lean: 1.85, quick: 1.35, bite: 0.6 };
-export const SLIP = { base: 0.012, slack: 0.02, swing: 0.1 }; // untangle rate per second
+const SLIP = { swing: 0.55, flee: 0.3, back: 0.6 }; // untangling per second, free at 1
+
+// do two lines cross as seen from the player's roof?
+const EYE = new Vector3(2.2, 5, 13.8), // from the hand
+  seen = (p, eye) => {
+    const z = Math.max(0.1, eye.z - p.z);
+    return [(p.x - eye.x) / z, (p.y - eye.y) / z];
+  },
+  turn = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0;
+function looksCrossed(me, r) {
+  const eye = v.copy(me.hand).add(EYE),
+    a = seen(me.hand, eye),
+    b = seen(me.pos, eye),
+    c = seen(r.hand, eye),
+    d = seen(r.pos, eye);
+  return turn(a, b, c) !== turn(a, b, d) && turn(c, d, a) !== turn(c, d, b);
+}
 
 export class Game {
   constructor(hand, homes, roofAt, emit) {
@@ -271,7 +287,10 @@ export class Game {
       for (const r of this.rivals) {
         if (r.age < 4.5 || me.age < 4.5 || r.freed > this.t) continue;
         const x = crossing(me, r, X);
-        if (x.gap < 3.2 && x.s > 0.12 && x.s < 0.985 && x.t > 0.12 && x.t < 0.985) {
+        const inside = x.s > 0.12 && x.s < 0.985 && x.t > 0.12 && x.t < 0.985;
+        // lines that stay crossed on screen catch, even with some depth between them
+        r.over = x.gap < 18 && looksCrossed(me, r) ? (r.over ?? 0) + dt : 0;
+        if ((inside && x.gap < 3.2) || r.over > 0.35) {
           c = this.contact = {
             r,
             time: 0,
@@ -279,8 +298,8 @@ export class Game {
             q: new Vector3(),
             heat: 0,
             slip: 0,
-            grip: -Math.log(1 - Math.random()),
-            way: 1,
+            // the side where the lines no longer cross: away from the rival's roof
+            way: r.hand.x > me.hand.x ? -1 : 1,
           };
           r.fight = true;
           r.saw = Math.random() < 0.6 ? 1 : -1;
@@ -292,31 +311,29 @@ export class Game {
     const r = c.r;
     crossing(me, r, c);
     c.time += dt;
-    if (r.cut || c.gap > 14 || c.s < 0.04) {
+    if (r.cut) {
       this.part(r);
       return;
     }
-    v.copy(c.q).sub(c.p);
-    me.ext.copy(v).multiplyScalar(1.1 * c.s);
-    r.ext.copy(v).multiplyScalar(-1.1 * c.t);
+    v.copy(c.q).sub(c.p).clampLength(0, 8);
+    // hold harder the further they are pulled apart
+    const hold = 1.1 + Math.max(0, c.gap - 5) * 0.12;
+    me.ext.copy(v).multiplyScalar(hold * c.s);
+    r.ext.copy(v).multiplyScalar(-hold * c.t);
     // the faster line cuts the slower one
     const mine =
         (Math.abs(me.rate) * (me.tug > 0 ? 1.6 : 1) + Math.abs(me.dpsi) * 0.5) * (me.edge ?? 1),
       his = Math.abs(r.rate) * (r.tug > 0 ? 1.3 : 1) + Math.abs(r.dpsi) * 0.4,
       pull = 0.55 + Math.min(1.1, (me.T + r.T) / 45);
     c.heat += ((mine + his) / 13 - c.heat) * Math.min(1, dt * 6);
-    // untangle: more likely when slack or swinging past the rival,
-    // less likely while reeling. grip is random per crossing
-    if (Math.abs(r.pos.x - me.pos.x) > 1.5) c.way = Math.sign(r.pos.x - me.pos.x);
-    const past = clamp(steer * c.way, 0, 1),
-      slack = clamp(1 - Math.min(me.T, r.T) / 6, 0, 1);
-    if (c.time > 0.6)
-      c.slip +=
-        dt *
-        (SLIP.base + SLIP.slack * slack + SLIP.swing * past) *
-        (1 - 0.6 * Math.min(1, mine / 5));
-    if (r.flee) c.slip += dt * 0.25;
-    if (c.slip > c.grip) {
+    // lines only come apart when a pipa swings back out the free side.
+    // staying put or pushing into the other line keeps them tangled
+    const out = clamp(((me.vel.x - r.vel.x) * c.way) / 5, 0, 1),
+      swing = clamp(steer * c.way * 1.4 - 0.3, 0, 1);
+    if (swing && out) c.slip += dt * SLIP.swing * swing * out;
+    else if (r.flee && out) c.slip += dt * SLIP.flee * out;
+    else c.slip = Math.max(0, c.slip - dt * SLIP.back);
+    if (c.slip > 1) {
       me.vel.x += c.way * 3;
       r.vel.x -= c.way * 3;
       this.part(r, 5);
@@ -338,6 +355,7 @@ export class Game {
   part(r, rest = 2.5) {
     this.contact = null;
     r.fight = r.flee = false;
+    r.over = 0;
     r.freed = this.t + rest;
     r.mode = 'roam';
     r.timer = rest + 2.5;

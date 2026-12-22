@@ -968,7 +968,12 @@ function panel(dt) {
     $('mine').style.transform = `scaleX(${Math.max(0, me.line)})`;
     $('his').style.transform = `scaleX(${Math.max(0, c.r.line)})`;
     $('hisn').textContent = c.r.name;
-    $('slip').textContent = c.way > 0 ? 'Swing right → to slip free' : '← Swing left to slip free';
+    $('slip').textContent =
+      c.slip > 0.12
+        ? 'Slipping free, keep going!'
+        : c.way > 0
+          ? 'Only way out: swing right →'
+          : '← Only way out: swing left';
   }
   // rivals off screen
   let n = 0;
