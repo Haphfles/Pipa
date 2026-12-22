@@ -745,3 +745,45 @@ body:not(.ready) #menu,
     font-size: 13px;
   }
 }
+
+#menu #design {
+  min-height: 56px;
+  padding: 0 26px;
+  background: var(--ink);
+  color: #1a2230;
+  font-size: 19px;
+}
+#menu #design:hover {
+  background: #fff;
+}
+#next {
+  display: block;
+  margin: 8px 0 2px -4px;
+  padding: 0 16px;
+  pointer-events: auto;
+  text-shadow: none;
+  font-size: 15px;
+}
+#next.ready {
+  background: var(--hot);
+  color: #241504;
+}
+#pausewall {
+  min-height: 52px;
+  padding: 0 28px;
+  background: var(--ink);
+  color: #1a2230;
+}
+#pausewall:hover {
+  background: #fff;
+}
+#pausewall:disabled {
+  display: none;
+}
+@media (max-width: 720px) {
+  #menu #design {
+    position: static;
+    align-self: flex-start;
+    margin-top: 20px;
+  }
+}

@@ -225,10 +225,20 @@ function closeEditor() {
 
 // Wall of pipas
 let wall = null,
-  slots = [];
+  slots = [],
+  midGame = false; // opened while flying, the game waits
 function showScene(onWall) {
   pass.scene = onWall ? wall.scene : scene;
   pass.camera = onWall ? wall.cam : cam;
+}
+function wallFromGame() {
+  if (mode !== 'play' || game.over) return;
+  midGame = true;
+  paused = false;
+  keys.clear();
+  snd.c?.resume();
+  document.body.classList.remove('play', 'paused');
+  openWall();
 }
 function openWall() {
   wall ??= new Wall(kit, scene.environment, still);
@@ -313,6 +323,13 @@ function closeWall() {
   document.body.classList.remove('wall');
   document.activeElement?.blur();
   badge();
+  if (midGame) {
+    midGame = false;
+    mode = 'play';
+    document.body.classList.add('play');
+    hud();
+    pause(true);
+  }
 }
 function badge() {
   $('new').textContent = owned.ready ? `${owned.ready} new` : '';
@@ -508,8 +525,13 @@ $('design').onclick = (e) => {
 };
 $('personalise').onclick = edit;
 $('back').onclick = closeWall;
+$('next').onclick = $('pausewall').onclick = wallFromGame;
 $('fly').onclick = () => {
   closeWall();
+  if (mode === 'play') {
+    pause(false);
+    return;
+  }
   ready = 0;
   begin();
 };
@@ -522,6 +544,7 @@ function pause(v) {
   paused = v;
   keys.clear();
   document.body.classList.toggle('paused', v);
+  $('pausewall').disabled = game.over;
   if (snd.c) v ? snd.c.suspend() : snd.c.resume();
   if (v) $('resume').focus();
 }
@@ -671,10 +694,11 @@ function sparks(p, n = 36, k = 7) {
 function hud() {
   $('score').textContent = game.score;
   $('cuts').textContent = `${game.cuts} cut, ${game.caught} caught`;
+  $('next').classList.toggle('ready', owned.ready > 0);
   $('next').textContent = owned.full
-    ? ''
+    ? 'Your pipas'
     : owned.ready
-      ? 'New pipa ready on your wall'
+      ? 'Get your new pipa'
       : `${owned.missing} more ${owned.missing === 1 ? 'cut' : 'cuts'} for a new pipa`;
   $('lives').innerHTML = [0, 1, 2]
     .map((i) => `<i class="${i < game.lives ? '' : 'gone'}"></i>`)
@@ -1094,7 +1118,7 @@ function frame(dt) {
     grade.uniforms.hurt.value = 0;
     R.shadowMap.needsUpdate = true;
   } else {
-    advance(dt);
+    if (!(midGame && game.me)) advance(dt);
     visuals(dt);
     sky.step(dt);
   }
