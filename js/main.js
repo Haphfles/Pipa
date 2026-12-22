@@ -10,7 +10,9 @@ import { Game } from './game.js';
 import { K, noise1 } from './physics.js';
 import { Sound } from './audio.js';
 import { Editor } from './editor.js';
-import { SIZES, clean } from './design.js';
+import { MODELS, SIZES } from './design.js';
+import { Collection, PRICE } from './collection.js';
+import { Wall } from './wall.js';
 
 const $ = (id) => document.getElementById(id),
   V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -78,7 +80,8 @@ const comp = new EffectComposer(
   new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }),
 );
 const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.2, 0.7, 1.7);
-comp.addPass(new RenderPass(scene, cam));
+const pass = new RenderPass(scene, cam);
+comp.addPass(pass);
 comp.addPass(bloom);
 comp.addPass(grade);
 let quality = Math.min(devicePixelRatio, 1.75);
@@ -93,7 +96,9 @@ function size() {
   lineU.res.value.set(w * quality, h * quality);
   lineU.px.value = 1.5 * quality;
   grade.uniforms.asp.value = w / h;
+  if (mode === 'wall') hang();
 }
+let mode = 'load';
 addEventListener('resize', size);
 size();
 
@@ -142,21 +147,24 @@ function build() {
   applyDesign();
 }
 // Kite design
-let design = clean(null);
-try {
-  design = clean(JSON.parse(store.get('pipa-design')));
-} catch {}
+const owned = new Collection(store);
+let design = owned.current,
+  editor = null,
+  saveT = 0;
 const ink = document.createElement('canvas');
 ink.width = ink.height = 512;
 async function loadInk() {
-  if (!design.ink) return;
+  const d = design,
+    g = ink.getContext('2d');
+  g.clearRect(0, 0, 512, 512);
+  if (!d.ink) return;
   const img = new Image();
-  img.src = design.ink;
+  img.src = d.ink;
   try {
     await img.decode();
-    ink.getContext('2d').drawImage(img, 0, 0);
+    if (d === design) g.drawImage(img, 0, 0);
   } catch {
-    design.ink = '';
+    d.ink = '';
   }
 }
 function applyDesign() {
@@ -164,42 +172,156 @@ function applyDesign() {
   document.body.style.setProperty('--kite-a', design.a);
   document.body.style.setProperty('--kite-b', design.b);
 }
-let editor = null,
-  saveT = 0;
-function edit() {
-  if (mode !== 'menu') return;
-  mode = 'edit';
-  document.body.classList.add('edit');
-  editor ??= new Editor($('editor'), {
-    design,
-    ink,
-    onClose: closeEditor,
-    onChange(d, _, what) {
-      design = d;
-      if (what === 'shape') {
-        kit.setDesign(d, ink);
-        views.get(game.me)?.dispose();
-        views.delete(game.me);
-      } else {
-        kit.paintDesign(d, ink);
-        if (what === 'tail') views.get(game.me)?.paintTail(d.tails);
-      }
-      applyDesign();
-      clearTimeout(saveT);
-      saveT = setTimeout(saveDesign, 300);
-    },
-  });
-  editor.root.querySelector('[role=tab]').focus();
-}
-const saveDesign = () => store.set('pipa-design', JSON.stringify(design));
-function closeEditor() {
-  clearTimeout(saveT);
-  saveDesign();
-  mode = 'menu';
-  document.body.classList.remove('edit');
-  document.activeElement?.blur();
+function rebuildKite() {
+  kit.setDesign(design, ink);
+  views.get(game.me)?.dispose();
+  views.delete(game.me);
+  applyDesign();
   if (game.me) Object.assign(game.me, game.handling);
 }
+function saveDesign() {
+  clearTimeout(saveT);
+  owned.current = design;
+  owned.save();
+}
+async function choose(i) {
+  owned.sel = i;
+  design = owned.current;
+  owned.save();
+  await loadInk();
+  rebuildKite();
+}
+function edit() {
+  showScene(false);
+  mode = 'edit';
+  cut = true;
+  document.body.classList.remove('wall');
+  document.body.classList.add('edit');
+  if (editor) editor.load(design);
+  else
+    editor = new Editor($('editor'), {
+      design,
+      ink,
+      onClose: closeEditor,
+      onChange(d, _, what) {
+        design = d;
+        if (what === 'shape') rebuildKite();
+        else {
+          kit.paintDesign(d, ink);
+          if (what === 'tail') views.get(game.me)?.paintTail(d.tails);
+          applyDesign();
+        }
+        clearTimeout(saveT);
+        saveT = setTimeout(saveDesign, 300);
+      },
+    });
+  editor.root.querySelector('[role=tab]').focus();
+}
+function closeEditor() {
+  saveDesign();
+  document.body.classList.remove('edit');
+  openWall();
+}
+
+// Wall of pipas
+let wall = null,
+  slots = [];
+function showScene(onWall) {
+  pass.scene = onWall ? wall.scene : scene;
+  pass.camera = onWall ? wall.cam : cam;
+}
+function openWall() {
+  wall ??= new Wall(kit, scene.environment, still);
+  mode = 'wall';
+  document.body.classList.add('wall');
+  wall.fill(owned);
+  $('slots').replaceChildren(
+    ...(slots = wall.items.map((_, i) => {
+      const b = document.createElement('button'),
+        tag = document.createElement('span'),
+        hover = (v) => () => (wall.hover = v ? i : wall.hover === i ? -1 : wall.hover);
+      b.append(tag);
+      b.onpointerenter = b.onfocus = hover(true);
+      b.onpointerleave = b.onblur = hover(false);
+      b.onclick = () => (owned.list[i] ? pick(i) : buy());
+      return b;
+    })),
+  );
+  labels();
+  hang();
+  showScene(true);
+  slots[owned.sel].focus({ preventScroll: true });
+}
+function labels() {
+  slots.forEach((b, i) => {
+    const d = owned.list[i],
+      on = i === owned.sel;
+    b.classList.toggle('on', on);
+    if (d) b.setAttribute('aria-pressed', on);
+    else b.setAttribute('aria-disabled', !owned.ready);
+    b.lastChild.textContent = d
+      ? on
+        ? 'Selected'
+        : MODELS[d.model].name
+      : owned.ready
+        ? `New pipa for ${PRICE} cuts`
+        : `${owned.missing} more ${owned.missing === 1 ? 'cut' : 'cuts'}`;
+    b.setAttribute(
+      'aria-label',
+      d
+        ? `Pipa ${i + 1}, ${MODELS[d.model].name}, ${SIZES[d.size].name}`
+        : `New pipa. ${b.lastChild.textContent}`,
+    );
+  });
+  $('saved').textContent = owned.full
+    ? 'Your wall is full'
+    : `${owned.cuts} ${owned.cuts === 1 ? 'cut' : 'cuts'} saved`;
+}
+async function pick(i) {
+  wall.sel = i;
+  snd.start();
+  snd.paper();
+  const done = choose(i);
+  labels();
+  await done;
+}
+async function buy() {
+  if (!owned.buy()) {
+    snd.start();
+    snd.tug();
+    return;
+  }
+  snd.start();
+  snd.good();
+  await choose(owned.sel);
+  if (mode === 'wall') edit();
+}
+function hang() {
+  const w = innerWidth,
+    h = innerHeight;
+  wall.layout(w, h, $('wallhead').offsetHeight, $('wallfoot').offsetHeight);
+  wall.update(0);
+  slots.forEach((b, i) => {
+    const [x, y, bw, bh] = wall.box(i, w, h);
+    b.style.cssText = `left:${x}px;top:${y}px;width:${bw}px;height:${bh}px`;
+  });
+}
+function closeWall() {
+  showScene(false);
+  mode = 'menu';
+  cut = true;
+  document.body.classList.remove('wall');
+  document.activeElement?.blur();
+  badge();
+}
+function badge() {
+  $('new').textContent = owned.ready ? `${owned.ready} new` : '';
+}
+addEventListener('pointermove', (e) => {
+  if (mode !== 'wall' || still || e.pointerType !== 'mouse') return;
+  wall.look.x = (e.clientX / innerWidth) * 2 - 1;
+  wall.look.y = 1 - (e.clientY / innerHeight) * 2;
+});
 const flock = [];
 function birds() {
   const g = new THREE.BufferGeometry();
@@ -254,8 +376,7 @@ scene.add(dust);
 const keys = new Set(),
   touch = { steer: 0, spool: 0 },
   input = { steer: 0, spool: 0, tug: false };
-let mode = 'load',
-  view = store.get('pipa-view') === 'air' ? 'air' : 'laje',
+let view = store.get('pipa-view') === 'air' ? 'air' : 'laje',
   paused = false;
 const map = {
   ArrowLeft: 'L',
@@ -271,6 +392,10 @@ addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (mode === 'edit') {
     if (e.code === 'Escape') closeEditor();
+    return;
+  }
+  if (mode === 'wall') {
+    if (e.code === 'Escape') closeWall();
     return;
   }
   const onButton = document.activeElement?.tagName === 'BUTTON';
@@ -379,7 +504,14 @@ $('mute').onclick = (e) => {
 $('menu').onclick = () => begin();
 $('design').onclick = (e) => {
   e.stopPropagation();
-  edit();
+  if (mode === 'menu') openWall();
+};
+$('personalise').onclick = edit;
+$('back').onclick = closeWall;
+$('fly').onclick = () => {
+  closeWall();
+  ready = 0;
+  begin();
 };
 $('pausebtn').onclick = (e) => {
   pause(!paused);
@@ -445,12 +577,13 @@ function event(e, r, pts, at) {
     snd.pluck(330, 0, 0.2);
   }
   if (e === 'cut') {
+    const earned = owned.addCut();
     say(
       'Cortou!',
-      `${r.name} is cut. +${pts}${game.streak > 1 ? `, ${game.streak} in a row` : ''}`,
-      3,
+      `${r.name} is cut. +${pts}${game.streak > 1 ? `, ${game.streak} in a row` : ''}${earned ? '. You earned a new pipa!' : ''}`,
+      earned ? 4.2 : 3,
     );
-    snd.win();
+    snd.win(earned);
     sparks(at);
     watch = { f: r, t: 2.4 };
   }
@@ -491,6 +624,7 @@ function event(e, r, pts, at) {
       $('best').textContent = best ? `Best ${best}` : '';
       document.body.classList.remove('play');
       document.body.classList.add('over');
+      badge();
       game.playing = false;
       game.wind.fixed = 5;
       game.reset(false);
@@ -537,6 +671,11 @@ function sparks(p, n = 36, k = 7) {
 function hud() {
   $('score').textContent = game.score;
   $('cuts').textContent = `${game.cuts} cut, ${game.caught} caught`;
+  $('next').textContent = owned.full
+    ? ''
+    : owned.ready
+      ? 'New pipa ready on your wall'
+      : `${owned.missing} more ${owned.missing === 1 ? 'cut' : 'cuts'} for a new pipa`;
   $('lives').innerHTML = [0, 1, 2]
     .map((i) => `<i class="${i < game.lives ? '' : 'gone'}"></i>`)
     .join('');
@@ -946,16 +1085,28 @@ function radar() {
 let last = 0,
   slow = 0,
   seen = 0;
+function frame(dt) {
+  if (mode === 'wall') {
+    T += dt;
+    wall.update(dt);
+    grade.uniforms.sunP.value.z = 0;
+    grade.uniforms.t.value = T % 10;
+    grade.uniforms.hurt.value = 0;
+    R.shadowMap.needsUpdate = true;
+  } else {
+    advance(dt);
+    visuals(dt);
+    sky.step(dt);
+  }
+  comp.render(dt);
+}
 function loop(now) {
   requestAnimationFrame(loop);
   const raw = (now - last) / 1000;
   last = now;
   if (paused || raw > 1) return;
   const dt = Math.min(raw, 0.05);
-  advance(dt);
-  visuals(dt);
-  sky.step(dt);
-  comp.render(dt);
+  frame(dt);
   // lower the resolution if frames are slow
   if (++seen > 60) {
     slow = slow * 0.95 + raw * 0.05;
@@ -978,6 +1129,7 @@ async function boot() {
   await new Promise((r) => setTimeout(r, 30));
   build();
   mode = 'menu';
+  badge();
   game.wind.fixed = 5;
   for (let i = 0; i < 240 * 9; i++)
     game.step(1 / 240, { steer: 0, spool: game.me.L > 27 ? 0.5 : 0 });

@@ -644,3 +644,104 @@ body:not(.ready) #menu,
     background: #141d2b;
   }
 }
+
+/* wall of pipas */
+#new:not(:empty) {
+  margin-left: 10px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: var(--hot);
+  color: #241504;
+  font-size: 14px;
+}
+.wall #menu {
+  display: none;
+}
+#wall {
+  position: fixed;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+}
+.wall #wall {
+  display: block;
+}
+#wall button {
+  pointer-events: auto;
+}
+#wallhead,
+#wallfoot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  padding: clamp(14px, 2.4vw, 28px);
+}
+#wallhead {
+  top: 0;
+  justify-content: space-between;
+  align-items: baseline;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.7);
+}
+#wallhead h2 {
+  font:
+    400 clamp(30px, 6vmin, 52px)/1 Shrikhand,
+    Georgia,
+    serif;
+  margin: 0;
+}
+#saved {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+#wallfoot {
+  bottom: 0;
+  justify-content: center;
+  gap: 8px;
+}
+#wallfoot button {
+  background: rgba(20, 12, 8, 0.78);
+}
+#wallfoot button:hover {
+  background: rgba(20, 12, 8, 0.95);
+}
+#wallfoot #fly {
+  background: var(--hot);
+  color: #241504;
+}
+#wallfoot #fly:hover {
+  background: #ffe05c;
+}
+#slots button {
+  position: absolute;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  background: none;
+  border-radius: 16px;
+}
+#slots button:focus-visible {
+  outline-offset: -3px;
+}
+#slots span {
+  padding: 6px 11px;
+  border-radius: 99px;
+  background: rgba(20, 12, 8, 0.72);
+  font-size: 14px;
+  white-space: nowrap;
+}
+#slots .on span {
+  background: var(--ink);
+  color: #1a2230;
+}
+#slots [aria-disabled='true'] {
+  cursor: default;
+}
+@media (max-width: 720px) {
+  #slots span {
+    padding: 5px 8px;
+    font-size: 13px;
+  }
+}

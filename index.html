@@ -29,13 +29,26 @@
       <h1><button id="go" aria-label="Pipa, start the game">Pipa</button></h1>
       <p id="sub"></p>
       <p id="best"></p>
-      <button id="design">Design your pipa</button>
+      <button id="design">Your pipas<span id="new"></span></button>
     </main>
+    <section id="wall" aria-label="Your pipas">
+      <header id="wallhead">
+        <h2>Your pipas</h2>
+        <p id="saved"></p>
+      </header>
+      <div id="slots"></div>
+      <footer id="wallfoot">
+        <button id="back">Back</button>
+        <button id="personalise">Personalise</button>
+        <button id="fly">Fly this one</button>
+      </footer>
+    </section>
     <aside id="editor" aria-label="Pipa editor"></aside>
     <div id="hud">
       <div id="tl">
         <div id="score">0</div>
         <div id="cuts"></div>
+        <div id="next"></div>
         <div id="lives" role="img"></div>
       </div>
       <div id="tr">

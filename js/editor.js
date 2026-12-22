@@ -50,6 +50,11 @@ export class Editor {
     );
     this.sync();
   }
+  load(design) {
+    this.design = design;
+    this.undo = [];
+    this.sync();
+  }
   set(patch, what = 'paint') {
     this.design = clean({ ...this.design, ...patch });
     this.sync();

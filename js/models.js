@@ -276,24 +276,30 @@ export class PipaKit {
     this.own = { ...this.frame(d.model), scale: SIZES[d.size].scale, tail: TAILS[d.tail] };
     this.paintDesign(d, ink);
   }
+  // draw a design with its ink and creases
+  sheet(c, d, ink) {
+    if (!this.wrinkle) {
+      this.wrinkle = document.createElement('canvas');
+      this.wrinkle.width = this.wrinkle.height = 512;
+      creases(this.wrinkle.getContext('2d'), 512);
+    }
+    const g = c.getContext('2d'),
+      S = c.width;
+    drawArt(g, S, d);
+    if (ink) g.drawImage(ink, 0, 0, S, S);
+    g.drawImage(this.wrinkle, 0, 0, S, S);
+  }
   paintDesign(d, ink) {
-    const S = 1024;
     if (!this.art) {
-      const c = document.createElement('canvas'),
-        w = (this.wrinkle = document.createElement('canvas'));
-      c.width = c.height = S;
-      w.width = w.height = 512;
-      creases(w.getContext('2d'), 512);
+      const c = document.createElement('canvas');
+      c.width = c.height = 1024;
       this.art = new THREE.CanvasTexture(c);
       this.art.colorSpace = THREE.SRGBColorSpace;
       this.art.anisotropy = 8;
       this.mats[0].map.dispose();
       this.mats[0].map = this.art;
     }
-    const g = this.art.image.getContext('2d');
-    drawArt(g, S, d);
-    g.drawImage(ink, 0, 0, S, S);
-    g.drawImage(this.wrinkle, 0, 0, S, S);
+    this.sheet(this.art.image, d, ink);
     this.art.needsUpdate = true;
     this.tails = d.tails;
     Object.assign(LOOKS[0], { a: d.a, b: d.b, c: d.c });
