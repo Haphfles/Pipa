@@ -9,6 +9,8 @@ import { PipaKit, Pipa, Kid, LOOKS, lineU } from './models.js';
 import { Game } from './game.js';
 import { K, noise1 } from './physics.js';
 import { Sound } from './audio.js';
+import { Editor } from './editor.js';
+import { SIZES, clean } from './design.js';
 
 const $ = (id) => document.getElementById(id),
   V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -136,6 +138,67 @@ function build() {
   game = new Game(hand.clone(), world.homes, world.roofAt, event);
   R.shadowMap.needsUpdate = true;
   birds();
+  kit.setDesign(design, ink);
+  applyDesign();
+}
+// Kite design
+let design = clean(null);
+try {
+  design = clean(JSON.parse(store.get('pipa-design')));
+} catch {}
+const ink = document.createElement('canvas');
+ink.width = ink.height = 512;
+async function loadInk() {
+  if (!design.ink) return;
+  const img = new Image();
+  img.src = design.ink;
+  try {
+    await img.decode();
+    ink.getContext('2d').drawImage(img, 0, 0);
+  } catch {
+    design.ink = '';
+  }
+}
+function applyDesign() {
+  game.handling = SIZES[design.size].handling;
+  document.body.style.setProperty('--kite-a', design.a);
+  document.body.style.setProperty('--kite-b', design.b);
+}
+let editor = null,
+  saveT = 0;
+function edit() {
+  if (mode !== 'menu') return;
+  mode = 'edit';
+  document.body.classList.add('edit');
+  editor ??= new Editor($('editor'), {
+    design,
+    ink,
+    onClose: closeEditor,
+    onChange(d, _, what) {
+      design = d;
+      if (what === 'shape') {
+        kit.setDesign(d, ink);
+        views.get(game.me)?.dispose();
+        views.delete(game.me);
+      } else {
+        kit.paintDesign(d, ink);
+        if (what === 'tail') views.get(game.me)?.paintTail(d.tails);
+      }
+      applyDesign();
+      clearTimeout(saveT);
+      saveT = setTimeout(saveDesign, 300);
+    },
+  });
+  editor.root.querySelector('[role=tab]').focus();
+}
+const saveDesign = () => store.set('pipa-design', JSON.stringify(design));
+function closeEditor() {
+  clearTimeout(saveT);
+  saveDesign();
+  mode = 'menu';
+  document.body.classList.remove('edit');
+  document.activeElement?.blur();
+  if (game.me) Object.assign(game.me, game.handling);
 }
 const flock = [];
 function birds() {
@@ -206,6 +269,10 @@ const map = {
 };
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (mode === 'edit') {
+    if (e.code === 'Escape') closeEditor();
+    return;
+  }
   const onButton = document.activeElement?.tagName === 'BUTTON';
   if (
     mode === 'menu' &&
@@ -310,6 +377,10 @@ $('mute').onclick = (e) => {
   e.target.blur();
 };
 $('menu').onclick = () => begin();
+$('design').onclick = (e) => {
+  e.stopPropagation();
+  edit();
+};
 $('pausebtn').onclick = (e) => {
   pause(!paused);
   e.target.blur();
@@ -400,6 +471,11 @@ function event(e, r, pts, at) {
   }
   if (e === 'tug') {
     snd.tug();
+    return;
+  }
+  if (e === 'hunt') {
+    if (msgT <= 0) say('Olha ele!', `${r.name} is coming for your pipa`, 2);
+    snd.pluck(165, 0, 0.22);
     return;
   }
   if (e === 'launch') cut = true;
@@ -536,6 +612,16 @@ function camera(dt) {
       P.y = Math.max(P.y, world.roofAt(P.x, P.z) + 3);
       F = 50 + Math.min(9, Math.max(0, f.air - 7) * 0.9);
     }
+  } else if (mode === 'edit' && game.me) {
+    // close to the kite, slightly off its line
+    D.copy(game.hand).sub(p).normalize();
+    P.copy(p).addScaledVector(D, 8.2);
+    P.x += 1.4;
+    P.y -= 0.3;
+    Q.copy(p);
+    Q.y -= 0.9;
+    F = 34;
+    k = kl = 7;
   } else {
     // rooftop view
     const menu = mode !== 'play';
@@ -576,6 +662,15 @@ function camera(dt) {
     cam.up.x = Math.max(-0.09, Math.min(0.09, f.vel.x * 0.006));
   cam.lookAt(look);
   cam.fov = fov;
+  // leave room for the editor panel
+  if (mode === 'edit') {
+    const w = innerWidth,
+      h = innerHeight,
+      r = $('editor').getBoundingClientRect(),
+      below = r.width > w * 0.8;
+    cam.setViewOffset(w, h, below ? 0 : (w - r.left) / 2, below ? (h - r.top) / 2 : 0, w, h);
+    if (below) cam.fov = fov * 1.7;
+  } else if (cam.view?.enabled) cam.clearViewOffset();
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
   sky.dome.position.set(0, 0, 0);
@@ -594,7 +689,7 @@ function advance(dt) {
     input.spool = p;
   } else {
     const m = game.me;
-    input.steer = Math.sin(T * 0.35) * 0.45;
+    input.steer = mode === 'edit' ? 0 : Math.sin(T * 0.35) * 0.45;
     input.spool = m && m.L > 24 ? 0.5 : 0;
     if (m && m.pos.y < 40) input.spool = m.L > 20 ? 1 : 0;
   }
@@ -817,6 +912,15 @@ function radar() {
       mark(l.pos, l.look, 11);
       mg.globalAlpha = 1;
     }
+  for (const r of game.rivals)
+    if (r.hunter && r.mode === 'hunt') {
+      const [x, y] = spot(r.pos);
+      mg.beginPath();
+      mg.arc(x, y, 23 + 3 * Math.sin(T * 8), 0, 7);
+      mg.strokeStyle = '#ff5a4d';
+      mg.lineWidth = 4;
+      mg.stroke();
+    }
   const put = [];
   for (const r of game.rivals) {
     const [x, y] = mark(r.pos, r.look, 14);
@@ -864,6 +968,7 @@ function loop(now) {
   }
 }
 async function boot() {
+  await loadInk();
   let p = 0;
   while (p < 1) {
     p = sky.first();

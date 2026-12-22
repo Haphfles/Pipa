@@ -20,15 +20,18 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const X = { p: new Vector3(), q: new Vector3() };
 let uid = 0;
 const AGILE = { lean: 2, quick: 1.7, bite: 1.2 }; // player handling
+const HUNTER = { lean: 1.85, quick: 1.35, bite: 0.6 };
 export const SLIP = { base: 0.012, slack: 0.02, swing: 0.1 }; // untangle rate per second
 
 export class Game {
   constructor(hand, homes, roofAt, emit) {
     Object.assign(this, { hand, homes, roofAt, emit });
     this.wind = new Wind(Math.random() * 400);
+    this.handling = {};
     this.reset(false);
   }
   reset(playing) {
+    this.spawned = 0;
     this.playing = playing;
     this.over = false;
     this.lives = 3;
@@ -52,7 +55,7 @@ export class Game {
     f.look = look;
     f.line = 1;
     f.spool = 0;
-    if (look === 0) Object.assign(f, AGILE);
+    if (look === 0) Object.assign(f, AGILE, this.handling);
     return f;
   }
   addRival() {
@@ -69,6 +72,13 @@ export class Game {
     f.want = 48 + Math.random() * 22;
     f.seed = Math.random() * 99;
     f.side = 1;
+    // every second rival goes after the player
+    f.hunter = this.spawned++ % 2 === 1;
+    if (f.hunter) {
+      Object.assign(f, HUNTER);
+      f.skill = clamp(f.skill + 0.4, 0, 0.85);
+      f.timer = 1 + Math.random() * 3;
+    }
     this.rivals.push(f);
   }
   think(r, dt) {
@@ -78,13 +88,17 @@ export class Game {
     if (t < 4) return [0, r.L < r.want ? -0.8 : 0];
     if (r.timer < 0) {
       const can = this.playing && me && me.age > 7 && !me.cut;
-      if (r.mode === 'roam' && can && !this.contact) {
+      // only one rival attacks at a time
+      const busy = this.contact || this.rivals.some((o) => o !== r && o.mode === 'hunt');
+      if (r.mode === 'roam' && can && !busy) {
         r.mode = 'hunt';
-        r.timer = 11 + 5 * r.skill;
+        r.timer = r.hunter ? 20 : 11 + 5 * r.skill;
         r.side = r.pos.x < me.pos.x ? 1 : -1;
+        if (r.hunter) this.emit('hunt', r);
       } else {
         r.mode = 'roam';
-        r.timer = 9 - 5 * r.skill + Math.random() * 6;
+        r.timer =
+          (r.hunter ? 5 - 3 * r.skill : 9 - 5 * r.skill) + Math.random() * (r.hunter ? 3 : 6);
       }
     }
     if (r.pos.y < 24 + this.roofAt(r.pos.x, r.pos.z) * 0.6 || (r.elevation() < 0.42 && !r.fight))
@@ -93,6 +107,16 @@ export class Game {
       // alternate winding and releasing
       const b = Math.sin(t * (2 + r.skill * 2) + r.seed);
       const on = b > 0.55 - r.skill * 1.1;
+      if (r.hunter && me) {
+        // losing: swing clear. otherwise press the attack with quick pulls
+        r.flee = r.line < 0.3 && me.line > r.line + 0.15;
+        if (r.flee) return [-(this.contact?.way ?? 1), 0];
+        r.pullIn = (r.pullIn ?? 0.6) - dt;
+        if (r.pullIn < 0 && r.L > 24) {
+          r.yank();
+          r.pullIn = 1.1 - 0.6 * r.skill + Math.random() * 0.5;
+        }
+      }
       if (r.L < 24) r.saw = -1;
       else if (r.L > 105) r.saw = 1;
       return [r.side * 0.35, on ? (r.saw ?? 1) : 0];
@@ -109,7 +133,10 @@ export class Game {
             .sub(X.q)
             .multiplyScalar(0.17 * X.t);
       }
-      g.copy(me.hand).lerp(me.pos, 0.72 + 0.1 * Math.sin(t));
+      const at = 0.72 + 0.1 * Math.sin(t);
+      g.copy(me.hand).lerp(me.pos, at);
+      // hunters aim where the line will be, not where it is
+      if (r.hunter) g.addScaledVector(me.vel, at * (0.3 + 0.5 * r.skill));
       const reach = g.distanceTo(r.hand);
       L = clamp(reach + 12, 26, 130);
       g.x += r.side * (3 + 4 * Math.sin(t * 0.9));
@@ -163,7 +190,7 @@ export class Game {
       }
     }
     if (this.playing && !this.over) {
-      const n = Math.min(4, 1 + (this.cuts > 1) + (this.cuts > 4) + (this.cuts > 9));
+      const n = Math.min(4, 2 + (this.cuts > 3) + (this.cuts > 8));
       if (this.rivals.length < n && (this.spawn -= dt) < 0) {
         this.addRival();
         this.spawn = 5;
@@ -273,8 +300,9 @@ export class Game {
     me.ext.copy(v).multiplyScalar(1.1 * c.s);
     r.ext.copy(v).multiplyScalar(-1.1 * c.t);
     // the faster line cuts the slower one
-    const mine = Math.abs(me.rate) * (me.tug > 0 ? 1.6 : 1) + Math.abs(me.dpsi) * 0.5,
-      his = Math.abs(r.rate) + Math.abs(r.dpsi) * 0.4,
+    const mine =
+        (Math.abs(me.rate) * (me.tug > 0 ? 1.6 : 1) + Math.abs(me.dpsi) * 0.5) * (me.edge ?? 1),
+      his = Math.abs(r.rate) * (r.tug > 0 ? 1.3 : 1) + Math.abs(r.dpsi) * 0.4,
       pull = 0.55 + Math.min(1.1, (me.T + r.T) / 45);
     c.heat += ((mine + his) / 13 - c.heat) * Math.min(1, dt * 6);
     // untangle: more likely when slack or swinging past the rival,
@@ -287,13 +315,14 @@ export class Game {
         dt *
         (SLIP.base + SLIP.slack * slack + SLIP.swing * past) *
         (1 - 0.6 * Math.min(1, mine / 5));
+    if (r.flee) c.slip += dt * 0.25;
     if (c.slip > c.grip) {
       me.vel.x += c.way * 3;
       r.vel.x -= c.way * 3;
       this.part(r, 5);
       return;
     }
-    r.line -= dt * pull * (0.012 + mine * 0.058);
+    r.line -= dt * pull * (0.012 + mine * 0.058) * (r.hunter ? 0.72 : 1);
     me.line -= dt * pull * (0.01 + his * (0.036 + 0.036 * r.skill));
     if (r.line <= 0) {
       this.contact = null;
@@ -308,7 +337,7 @@ export class Game {
   }
   part(r, rest = 2.5) {
     this.contact = null;
-    r.fight = false;
+    r.fight = r.flee = false;
     r.freed = this.t + rest;
     r.mode = 'roam';
     r.timer = rest + 2.5;

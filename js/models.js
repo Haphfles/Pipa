@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Rope } from './physics.js';
 import { SUN } from './sky.js';
+import { MODELS, SIZES, TAILS, drawArt, halfWidth } from './design.js';
 const { sin, cos, abs, PI } = Math;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -13,22 +14,32 @@ export const LOOKS = [
   { a: '#6a2bb8', b: '#46d3d9', c: '#ffffff', d: 'split' },
   { a: '#e9e4d8', b: '#d11f26', c: '#161616', d: 'diamond' },
 ];
-// outline in metres, nose at the top
-const OUT = [
-  [0, 1.12],
-  [0.86, 0.42],
-  [0.74, -0.3],
-  [0, -1.12],
-  [-0.74, -0.3],
-  [-0.86, 0.42],
-];
-const half = (y) =>
-  y > 0.42
-    ? (0.86 * (1.12 - y)) / 0.7
-    : y > -0.3
-      ? 0.74 + (0.12 * (y + 0.3)) / 0.72
-      : (0.74 * (y + 1.12)) / 0.82;
-
+// fibres and folds in the paper
+function creases(g, S) {
+  for (let i = 0; i < 1500; i++) {
+    g.strokeStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '40,10,0'},${Math.random() * 0.07})`;
+    g.lineWidth = 1;
+    const x = Math.random() * S,
+      y = Math.random() * S,
+      a = Math.random() * 7,
+      l = 8 + Math.random() * 26;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + cos(a) * l, y + sin(a) * l);
+    g.stroke();
+  }
+  for (let i = 0; i < 7; i++) {
+    g.strokeStyle = 'rgba(40,10,0,.1)';
+    g.lineWidth = 2;
+    g.beginPath();
+    let x = Math.random() * S,
+      y = Math.random() * S;
+    g.moveTo(x, y);
+    for (let k = 0; k < 4; k++)
+      g.lineTo((x += Math.random() * 90 - 45), (y += Math.random() * 90 - 45));
+    g.stroke();
+  }
+}
 function paper(L) {
   const S = 512,
     c = document.createElement('canvas');
@@ -150,29 +161,7 @@ function paper(L) {
       L.c,
     );
   }
-  for (let i = 0; i < 1500; i++) {
-    g.strokeStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '40,10,0'},${Math.random() * 0.07})`;
-    g.lineWidth = 1;
-    const x = Math.random() * S,
-      y = Math.random() * S,
-      a = Math.random() * 7,
-      l = 8 + Math.random() * 26;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.lineTo(x + cos(a) * l, y + sin(a) * l);
-    g.stroke();
-  }
-  for (let i = 0; i < 7; i++) {
-    g.strokeStyle = 'rgba(40,10,0,.1)';
-    g.lineWidth = 2;
-    g.beginPath();
-    let x = Math.random() * S,
-      y = Math.random() * S;
-    g.moveTo(x, y);
-    for (let k = 0; k < 4; k++)
-      g.lineTo((x += Math.random() * 90 - 45), (y += Math.random() * 90 - 45));
-    g.stroke();
-  }
+  creases(g, S);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
@@ -190,16 +179,21 @@ const glow = (sh) => {
 
 const bowZ = (x, y) =>
   (-0.24 * x * x) / 0.74 + 0.05 * sin((x * PI) / 0.8) * sin((x * PI) / 0.8) * cos(y * 3);
-function sail() {
+function sail(model = 'pipa') {
   const p = [],
     u = [],
-    R = 22,
     C = 14;
-  const P = (i, j) => {
-    const y = -1.12 + (2.24 * i) / R,
-      x = ((j / C) * 2 - 1) * half(y);
-    return [x, y];
-  };
+  // rows land on every corner of the outline
+  const rows = [];
+  MODELS[model].side.forEach(([y], i, side) => {
+    if (!i) return rows.push(y);
+    const y0 = side[i - 1][0],
+      n = Math.ceil((y0 - y) / 0.1);
+    for (let k = 1; k <= n; k++) rows.push(y0 + ((y - y0) * k) / n);
+  });
+  rows.reverse();
+  const R = rows.length - 1;
+  const P = (i, j) => [((j / C) * 2 - 1) * halfWidth(model, rows[i]), rows[i]];
   for (let i = 0; i < R; i++)
     for (let j = 0; j < C; j++)
       for (const [a, b] of [
@@ -230,27 +224,14 @@ function sail() {
   return g;
 }
 const tube = (pts, r) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, r, 5);
-const TN = 20,
-  TS = 0.36;
+const TS = 0.36; // tail segment length
 
 export class PipaKit {
   constructor(sky) {
-    this.sail = sail();
     this.wood = sky.haze(new THREE.MeshStandardMaterial({ color: '#b98d52', roughness: 0.6 }));
-    const spar = (y) =>
-      tube(
-        [-1, -0.5, 0, 0.5, 1].map((t) => {
-          const x = t * half(y);
-          return V(x, y, bowZ(x, y) + 0.018);
-        }),
-        0.013,
-      );
-    this.sticks = [
-      tube([V(0, 1.16, 0.02), V(0, 0, 0.02), V(0, -1.16, 0.02)], 0.016),
-      spar(0.42),
-      spar(-0.3),
-    ];
     this.sky = sky;
+    this.standard = this.frame('pipa');
+    this.own = null;
     this.mats = LOOKS.map((L) =>
       sky.haze(
         new THREE.MeshStandardMaterial({ map: paper(L), side: THREE.DoubleSide, roughness: 0.7 }),
@@ -263,6 +244,59 @@ export class PipaKit {
       new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.6 }),
       glow,
     );
+  }
+  frame(model) {
+    const spar = (y) =>
+      tube(
+        [-1, -0.5, 0, 0.5, 1].map((t) => {
+          const x = t * halfWidth(model, y);
+          return V(x, y, bowZ(x, y) + 0.018);
+        }),
+        0.013,
+      );
+    const { side, spars } = MODELS[model],
+      top = side[0][0] + 0.04,
+      end = side.at(-1)[0];
+    return {
+      sail: sail(model),
+      sticks: spars.length
+        ? [
+            tube([V(0, top, 0.02), V(0, 0, 0.02), V(0, end - 0.04, 0.02)], 0.016),
+            ...spars.map(spar),
+          ]
+        : [],
+      end,
+      scale: 1,
+      tail: TAILS.medium,
+    };
+  }
+  // build the player's kite
+  setDesign(d, ink) {
+    for (const o of [this.own?.sail, ...(this.own?.sticks ?? [])]) o?.dispose();
+    this.own = { ...this.frame(d.model), scale: SIZES[d.size].scale, tail: TAILS[d.tail] };
+    this.paintDesign(d, ink);
+  }
+  paintDesign(d, ink) {
+    const S = 1024;
+    if (!this.art) {
+      const c = document.createElement('canvas'),
+        w = (this.wrinkle = document.createElement('canvas'));
+      c.width = c.height = S;
+      w.width = w.height = 512;
+      creases(w.getContext('2d'), 512);
+      this.art = new THREE.CanvasTexture(c);
+      this.art.colorSpace = THREE.SRGBColorSpace;
+      this.art.anisotropy = 8;
+      this.mats[0].map.dispose();
+      this.mats[0].map = this.art;
+    }
+    const g = this.art.image.getContext('2d');
+    drawArt(g, S, d);
+    g.drawImage(ink, 0, 0, S, S);
+    g.drawImage(this.wrinkle, 0, 0, S, S);
+    this.art.needsUpdate = true;
+    this.tails = d.tails;
+    Object.assign(LOOKS[0], { a: d.a, b: d.b, c: d.c });
   }
 }
 const M = new THREE.Matrix4(),
@@ -278,18 +312,21 @@ export class Pipa {
     this.f = f;
     this.scene = scene;
     this.g = new THREE.Group();
-    const L = LOOKS[f.look];
+    this.kit = kit;
+    const L = LOOKS[f.look],
+      k = (this.k = (f.look === 0 && kit.own) || kit.standard);
+    this.g.scale.setScalar(k.scale);
     this.g.add(
-      new THREE.Mesh(kit.sail, kit.mats[f.look]),
-      ...kit.sticks.map((s) => new THREE.Mesh(s, kit.wood)),
+      new THREE.Mesh(k.sail, kit.mats[f.look]),
+      ...k.sticks.map((s) => new THREE.Mesh(s, kit.wood)),
     );
-    this.tail = new Rope(TN, TS);
+    this.tail = new Rope(k.tail.n, TS);
     this.tail.reset(f.pos, V(0, -1, 0));
     this.tailTip = V();
-    this.strips = new THREE.InstancedMesh(kit.strip, kit.tailM, (TN - 1) * 6);
+    this.strips = new THREE.InstancedMesh(kit.strip, kit.tailM, Math.max(1, k.tail.strips * 6));
+    this.strips.visible = k.tail.strips > 0;
     this.strips.frustumCulled = false;
-    const cs = [L.a, L.b, L.c].map((h) => new THREE.Color(h));
-    for (let i = 0; i < this.strips.count; i++) this.strips.setColorAt(i, cs[((i / 6) | 0) % 3]);
+    this.paintTail(f.look === 0 && kit.tails ? kit.tails : [L.a, L.b, L.c]);
     this.main = new Line(40, f.look === 0 ? [1.9, 1.75, 1.5] : [1.25, 1.05, 0.95]);
     this.stub = null;
     scene.add(this.g, this.strips);
@@ -297,7 +334,12 @@ export class Pipa {
     this.lines = lines;
     this.g.traverse((o) => (o.frustumCulled = false));
   }
-  update(dt, wind, hand, contact, ground, lagEl) {
+  paintTail(colors) {
+    const cs = colors.map((h) => new THREE.Color(h));
+    for (let i = 0; i < this.strips.count; i++) this.strips.setColorAt(i, cs[((i / 6) | 0) % 3]);
+    this.strips.instanceColor.needsUpdate = true;
+  }
+  update(dt, wind, hand, contact, ground) {
     const f = this.f;
     Y.copy(f.nose);
     Z.copy(f.normal).negate();
@@ -316,11 +358,11 @@ export class Pipa {
     this.g.quaternion.setFromRotationMatrix(M);
     this.g.position.copy(f.pos);
     this.g.rotateY(sin(wind.t * 21 + f.id) * 0.012 * Math.min(2, f.air / 5));
-    a.copy(f.pos).addScaledVector(Y, -1.12);
+    a.copy(f.pos).addScaledVector(Y, this.k.end * this.k.scale);
     this.tail.step(Math.min(dt, 0.033), a, wind, 5, f.landed ? ground : null);
     let k = 0;
     const w = wind.t;
-    for (let i = 1; i < TN; i++) {
+    for (let i = 1; i <= this.k.tail.strips; i++) {
       const A = this.tail.p[i - 1],
         B = this.tail.p[i];
       a.copy(B).sub(A);
@@ -374,8 +416,11 @@ export class Pipa {
             this.hook * Math.min(t / Math.max(0.03, s0), (1 - t) / Math.max(0.03, 1 - s0)),
           ).y += this.sag * h * this.hook * 0.8;
       }
-      a.copy(f.nose).multiplyScalar(0.3).addScaledVector(f.normal, -0.12);
-      pts[n - 1].copy(f.pos).add(a);
+      a.copy(f.nose)
+        .multiplyScalar(0.3)
+        .addScaledVector(f.normal, -0.12)
+        .multiplyScalar(this.k.scale);
+      for (let i = 0; i < n; i++) pts[i].addScaledVector(a, i / (n - 1));
     } else {
       if (!this.rope) {
         const cutAt = f.at,
