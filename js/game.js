@@ -1,0 +1,339 @@
+// Game rules and rivals
+import { Vector3 } from 'three';
+import { Flyer, Wind, crossing, K, noise1 } from './physics.js';
+
+const NAMES = [
+  'Juninho',
+  'Tainá',
+  'Zeca',
+  'Bia',
+  'Marquinhos',
+  'Lelê',
+  'Dudu',
+  'Nanda',
+  'Tonho',
+  'Jô',
+];
+const v = new Vector3(),
+  g = new Vector3();
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const X = { p: new Vector3(), q: new Vector3() };
+let uid = 0;
+const AGILE = { lean: 2, quick: 1.7, bite: 1.2 }; // player handling
+export const SLIP = { base: 0.012, slack: 0.02, swing: 0.1 }; // untangle rate per second
+
+export class Game {
+  constructor(hand, homes, roofAt, emit) {
+    Object.assign(this, { hand, homes, roofAt, emit });
+    this.wind = new Wind(Math.random() * 400);
+    this.reset(false);
+  }
+  reset(playing) {
+    this.playing = playing;
+    this.over = false;
+    this.lives = 3;
+    this.cuts = 0;
+    this.caught = 0;
+    this.streak = 0;
+    this.score = 0;
+    this.t = 0;
+    this.loose = [];
+    this.rivals = [];
+    this.nextName = Math.floor(Math.random() * 10);
+    this.wait = 0;
+    this.me = this.make(this.hand, 0);
+    this.contact = null;
+    this.spawn = playing ? 5 : 0;
+    if (!playing) for (let i = 0; i < 3; i++) this.addRival();
+  }
+  make(hand, look) {
+    const f = new Flyer(hand);
+    f.id = ++uid;
+    f.look = look;
+    f.line = 1;
+    f.spool = 0;
+    if (look === 0) Object.assign(f, AGILE);
+    return f;
+  }
+  addRival() {
+    const free = this.homes.filter((h) => !this.rivals.some((r) => r.home === h));
+    if (!free.length) return;
+    const home = free[Math.floor(Math.random() * Math.min(free.length, 3))],
+      h = v.copy(home).add(g.set(0, 1.2, 0));
+    const f = this.make(h, 1 + (this.nextName % 5));
+    f.home = home;
+    f.name = NAMES[this.nextName++ % NAMES.length];
+    f.skill = clamp(0.1 + this.cuts * 0.07, 0, 1);
+    f.mode = 'roam';
+    f.timer = 6 + Math.random() * 5;
+    f.want = 48 + Math.random() * 22;
+    f.seed = Math.random() * 99;
+    f.side = 1;
+    this.rivals.push(f);
+  }
+  think(r, dt) {
+    const me = this.me,
+      t = r.age;
+    r.timer -= dt;
+    if (t < 4) return [0, r.L < r.want ? -0.8 : 0];
+    if (r.timer < 0) {
+      const can = this.playing && me && me.age > 7 && !me.cut;
+      if (r.mode === 'roam' && can && !this.contact) {
+        r.mode = 'hunt';
+        r.timer = 11 + 5 * r.skill;
+        r.side = r.pos.x < me.pos.x ? 1 : -1;
+      } else {
+        r.mode = 'roam';
+        r.timer = 9 - 5 * r.skill + Math.random() * 6;
+      }
+    }
+    if (r.pos.y < 24 + this.roofAt(r.pos.x, r.pos.z) * 0.6 || (r.elevation() < 0.42 && !r.fight))
+      return [0, 1];
+    if (r.fight) {
+      // alternate winding and releasing
+      const b = Math.sin(t * (2 + r.skill * 2) + r.seed);
+      const on = b > 0.55 - r.skill * 1.1;
+      if (r.L < 24) r.saw = -1;
+      else if (r.L > 105) r.saw = 1;
+      return [r.side * 0.35, on ? (r.saw ?? 1) : 0];
+    }
+    let L = r.want;
+    if (r.mode === 'hunt' && me && !me.cut) {
+      // move past the player's line, then sweep across
+      if (r.age > 4.5 && me.age > 4.5) {
+        // close the gap
+        crossing(me, r, X);
+        if (X.gap < 24 && X.s > 0.2 && X.t > 0.2)
+          r.ext
+            .copy(X.p)
+            .sub(X.q)
+            .multiplyScalar(0.17 * X.t);
+      }
+      g.copy(me.hand).lerp(me.pos, 0.72 + 0.1 * Math.sin(t));
+      const reach = g.distanceTo(r.hand);
+      L = clamp(reach + 12, 26, 130);
+      g.x += r.side * (3 + 4 * Math.sin(t * 0.9));
+    } else {
+      const a = noise1(t * 0.12 + r.seed) * 0.75,
+        e = 0.85 + 0.25 * noise1(t * 0.17 + r.seed + 50);
+      g.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e))
+        .multiplyScalar(60)
+        .add(r.hand);
+    }
+    const { lean, off } = r.leanTo(g),
+      pow = clamp(off * 7, 0, 1);
+    const steer = (clamp(lean, -2.1, 2.1) / 1.62) * pow,
+      dl = L - r.L;
+    return [steer, dl > 2 ? -0.75 : dl < -3 ? 0.7 : 0];
+  }
+  step(dt, input) {
+    this.t += dt;
+    const me = this.me,
+      W = this.wind;
+    W.floor = Math.max(0, W.floor - dt * 0.8);
+    if (me && me.age < 7) W.floor = Math.min(6.4, W.floor + dt * 3); // minimum wind at launch
+    W.step(dt);
+    if (me) {
+      if (input.tug) {
+        input.tug = false;
+        if (me.age > 1 && me.yank()) this.emit('tug');
+      }
+      if (me.L > 42 || me.age > 7 || input.spool) me.up = true;
+      if (!me.up || me.age < 1) {
+        me.step(dt, input.steer * 0.4, me.pos.y < me.hand.y + 1 ? 0.6 : me.L < 42 ? -0.8 : 0, W);
+      } else me.step(dt, input.steer, input.spool, W);
+      if (!this.contact) me.line = Math.min(1, me.line + dt * 0.05);
+      if (me.pos.y < this.roofAt(me.pos.x, me.pos.z) + 1) {
+        this.lose(null);
+        return;
+      }
+    } else if (this.playing && !this.over && (this.wait -= dt) < 0) {
+      this.me = this.make(this.hand, 0);
+      this.emit('launch');
+    }
+
+    for (const r of [...this.rivals]) {
+      const [s, k] = this.think(r, dt);
+      r.spool = k;
+      r.step(dt, s, k, W);
+      if (!r.fight) r.line = Math.min(1, r.line + dt * 0.06);
+      if (r.pos.y < this.roofAt(r.pos.x, r.pos.z) + 1) {
+        r.cut = true;
+        this.toLoose(r);
+      }
+    }
+    if (this.playing && !this.over) {
+      const n = Math.min(4, 1 + (this.cuts > 1) + (this.cuts > 4) + (this.cuts > 9));
+      if (this.rivals.length < n && (this.spawn -= dt) < 0) {
+        this.addRival();
+        this.spawn = 5;
+      }
+      if (this.me) this.fights(dt, input.steer);
+    }
+    for (const l of [...this.loose]) {
+      if (l.stuck) {
+        const f = l.stuck;
+        if (f.cut || this.me !== f) {
+          l.stuck = null;
+          l.vel.set(0, 0, -2);
+        } else {
+          l.pos.lerp(
+            v
+              .copy(f.pos)
+              .addScaledVector(f.nose, -3.4)
+              .add(g.set(0.7, -0.6, 0)),
+            Math.min(1, dt * 7),
+          );
+          l.nose.lerp(g.set(Math.sin(l.age * 2) * 0.5, -1, 0.2), dt * 4).normalize();
+          l.normal.lerp(f.normal, dt * 4);
+          l.age += dt;
+          l.hang -= dt;
+          if (l.hang < 0) this.drop(l);
+          continue;
+        }
+      }
+      if (l.landed) {
+        l.landed += dt;
+        if (l.landed > 9) this.drop(l);
+        continue;
+      }
+      l.step(dt, 0, 0, W);
+      if (l.age - l.cutAt > 60 || l.pos.z < -900) {
+        this.drop(l);
+        continue;
+      }
+      const y = Math.max(-0.4, this.roofAt(l.pos.x, l.pos.z)) + 0.15;
+      if (l.pos.y < y) {
+        l.pos.y = y;
+        l.landed = 0.01;
+        l.vel.set(0, 0, 0);
+      }
+      if (
+        this.playing &&
+        this.me &&
+        l !== this.lost &&
+        l.age - l.cutAt > 1 &&
+        l.pos.distanceTo(this.me.pos) < 4.2
+      ) {
+        l.stuck = this.me;
+        l.hang = 7;
+        this.caught++;
+        this.score += 50;
+        this.emit('catch', l);
+      }
+    }
+  }
+  drop(l) {
+    this.loose.splice(this.loose.indexOf(l), 1);
+  }
+  toLoose(f, at = 0.5) {
+    f.cut = true;
+    f.cutAt = f.age;
+    f.trail = f.L * (1 - at);
+    f.fight = false;
+    f.at = at;
+    const i = this.rivals.indexOf(f);
+    if (i >= 0) this.rivals.splice(i, 1);
+    this.loose.push(f);
+    f.vel.addScaledVector(f.normal, 1.5);
+  }
+  fights(dt, steer = 0) {
+    const me = this.me;
+    let c = this.contact;
+    if (!c)
+      for (const r of this.rivals) {
+        if (r.age < 4.5 || me.age < 4.5 || r.freed > this.t) continue;
+        const x = crossing(me, r, X);
+        if (x.gap < 3.2 && x.s > 0.12 && x.s < 0.985 && x.t > 0.12 && x.t < 0.985) {
+          c = this.contact = {
+            r,
+            time: 0,
+            p: new Vector3(),
+            q: new Vector3(),
+            heat: 0,
+            slip: 0,
+            grip: -Math.log(1 - Math.random()),
+            way: 1,
+          };
+          r.fight = true;
+          r.saw = Math.random() < 0.6 ? 1 : -1;
+          this.emit('cross', r);
+          break;
+        }
+      }
+    if (!c) return;
+    const r = c.r;
+    crossing(me, r, c);
+    c.time += dt;
+    if (r.cut || c.gap > 14 || c.s < 0.04) {
+      this.part(r);
+      return;
+    }
+    v.copy(c.q).sub(c.p);
+    me.ext.copy(v).multiplyScalar(1.1 * c.s);
+    r.ext.copy(v).multiplyScalar(-1.1 * c.t);
+    // the faster line cuts the slower one
+    const mine = Math.abs(me.rate) * (me.tug > 0 ? 1.6 : 1) + Math.abs(me.dpsi) * 0.5,
+      his = Math.abs(r.rate) + Math.abs(r.dpsi) * 0.4,
+      pull = 0.55 + Math.min(1.1, (me.T + r.T) / 45);
+    c.heat += ((mine + his) / 13 - c.heat) * Math.min(1, dt * 6);
+    // untangle: more likely when slack or swinging past the rival,
+    // less likely while reeling. grip is random per crossing
+    if (Math.abs(r.pos.x - me.pos.x) > 1.5) c.way = Math.sign(r.pos.x - me.pos.x);
+    const past = clamp(steer * c.way, 0, 1),
+      slack = clamp(1 - Math.min(me.T, r.T) / 6, 0, 1);
+    if (c.time > 0.6)
+      c.slip +=
+        dt *
+        (SLIP.base + SLIP.slack * slack + SLIP.swing * past) *
+        (1 - 0.6 * Math.min(1, mine / 5));
+    if (c.slip > c.grip) {
+      me.vel.x += c.way * 3;
+      r.vel.x -= c.way * 3;
+      this.part(r, 5);
+      return;
+    }
+    r.line -= dt * pull * (0.012 + mine * 0.058);
+    me.line -= dt * pull * (0.01 + his * (0.036 + 0.036 * r.skill));
+    if (r.line <= 0) {
+      this.contact = null;
+      this.cuts++;
+      this.streak++;
+      const pts = 100 * Math.min(5, this.streak);
+      this.score += pts;
+      this.toLoose(r, c.t);
+      this.spawn = 3.5;
+      this.emit('cut', r, pts, c.q.clone());
+    } else if (me.line <= 0) this.lose(r, c.s, c.p.clone());
+  }
+  part(r, rest = 2.5) {
+    this.contact = null;
+    r.fight = false;
+    r.freed = this.t + rest;
+    r.mode = 'roam';
+    r.timer = rest + 2.5;
+    if (!r.cut) this.emit('part', r);
+  }
+  lose(by, at = 0.9, where) {
+    const me = this.me;
+    if (this.contact) {
+      this.contact.r.fight = false;
+      this.contact.r.freed = this.t + 4;
+      this.contact = null;
+    }
+    this.me = null;
+    this.streak = 0;
+    this.toLoose(me, at);
+    this.lost = me;
+    this.wait = 4.6;
+    if (this.playing) {
+      this.lives--;
+      if (this.lives <= 0) this.over = true;
+    }
+    this.emit(by ? 'lost' : 'crash', by, 0, where);
+    if (this.over) this.emit('over');
+    if (!this.playing) {
+      this.me = this.make(this.hand, 0);
+    }
+  }
+}

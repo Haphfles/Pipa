@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Pipa</title>
+    <meta name="description" content="A 3D pipa (Brazilian fighter kite) game for the browser." />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Figtree:wght@500;700&display=swap"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <canvas id="view" aria-label="A paper kite in the evening sky over a hillside town"></canvas>
+    <div id="loading">
+      <div id="load"></div>
+      <div id="track"><div id="bar"></div></div>
+    </div>
+    <main id="menu">
+      <h1><button id="go" aria-label="Pipa, start the game">Pipa</button></h1>
+      <p id="sub"></p>
+      <p id="best"></p>
+    </main>
+    <div id="hud">
+      <div id="tl">
+        <div id="score">0</div>
+        <div id="cuts"></div>
+        <div id="lives" role="img"></div>
+      </div>
+      <div id="tr">
+        <div class="wind">
+          <svg viewBox="0 0 30 40" aria-hidden="true">
+            <path id="wa" d="M15 3 26 18H19V37H11V18H4Z" fill="#fff7ea" />
+          </svg>
+          <div><b id="wv">0</b> km/h</div>
+        </div>
+        <div id="ww"></div>
+      </div>
+      <div id="fight">
+        <div><span>Your line</span><span id="hisn">Their line</span></div>
+        <div>
+          <div class="m"><i id="mine"></i></div>
+          <div class="m"><i id="his"></i></div>
+        </div>
+        <div id="slip"></div>
+      </div>
+      <div id="msg" role="status">
+        <div id="big"></div>
+        <div id="small"></div>
+      </div>
+      <div id="arrows" aria-hidden="true"></div>
+      <div id="bl">
+        <div class="reel">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="47" fill="#8f5a2c" />
+            <circle cx="50" cy="50" r="42" fill="#5f3818" />
+            <circle id="wound" cx="50" cy="50" r="36" fill="#f1e8d4" />
+            <g id="reel">
+              <path d="M50 50 50 8M50 50 14 71M50 50 86 71" stroke="#8f5a2c" stroke-width="7" />
+              <circle cx="50" cy="50" r="13" fill="#b67a40" />
+              <circle cx="50" cy="17" r="6" fill="#ffd21f" />
+            </g>
+          </svg>
+          <div>
+            <div id="len">0 m</div>
+            <div id="alt"></div>
+          </div>
+        </div>
+        <canvas
+          id="map"
+          width="540"
+          height="360"
+          role="img"
+          aria-label="Map of your line and the rival pipas, seen from your roof"
+        ></canvas>
+      </div>
+      <div id="tip"></div>
+      <div id="pad">
+        <button id="tug">
+          <svg viewBox="0 0 26 26" aria-hidden="true">
+            <path d="M13 2 22 12H4ZM13 13 22 23H4Z" fill="currentColor" /></svg
+          >Pull</button
+        ><button id="tin">
+          <svg viewBox="0 0 26 26" aria-hidden="true">
+            <path d="M13 3 23 15H17V23H9V15H3Z" fill="currentColor" /></svg
+          >Wind in</button
+        ><button id="tout">
+          <svg viewBox="0 0 26 26" aria-hidden="true">
+            <path d="M13 23 3 11H9V3H17V11H23Z" fill="currentColor" /></svg
+          >Let go
+        </button>
+      </div>
+      <div id="btns">
+        <button id="cam">Follow pipa</button><button id="mute">Sound on</button
+        ><button id="pausebtn">Pause</button>
+      </div>
+    </div>
+    <div id="pause">
+      <h2>Paused</h2>
+      <button id="resume">Keep flying</button>
+    </div>
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>
