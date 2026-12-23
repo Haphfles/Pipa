@@ -116,6 +116,50 @@ export class Flyer {
     side.crossVectors(h0, u).normalize();
     return { u, h0, side };
   }
+  // let out by hand: climbs a set path from the hand to `full` metres. true once it is up
+  release(dt, full, az, wind) {
+    const r = this.rise,
+      path = (k, out) => {
+        const e = k * k * (3 - 2 * k),
+          el = 0.42 + 0.5 * smooth(Math.min(1, k * 1.25)),
+          z = az * e + Math.sin(k * 7) * 0.09 * (1 - k);
+        r.L = 1.5 + (full - 1.5) * (0.12 * k + 0.88 * e);
+        return out
+          .set(Math.sin(z) * Math.cos(el), Math.sin(el), -Math.cos(z) * Math.cos(el))
+          .multiplyScalar(r.L)
+          .add(this.hand);
+      },
+      was = this.L;
+    r.k = Math.min(r.cap, r.k + dt / r.secs);
+    this.age += dt;
+    this.phase += dt;
+    path(r.k, F);
+    if (r.k > 0) this.vel.copy(F).sub(this.pos).divideScalar(dt).clampLength(0, 40);
+    this.pos.copy(F);
+    this.L = this.dist = r.L;
+    this.rate = r.on ? (r.L - was) / dt : 0;
+    r.on = true;
+    this.T = 4;
+    this.hold = 1;
+    this.psi = this.dpsi = 0;
+    wind.at(this.pos, w);
+    this.air = w.length();
+    this.frame();
+    const wag = Math.sin(this.phase * 3.1) * 0.1;
+    this.nose.copy(h0).addScaledVector(side, wag).normalize();
+    this.normal
+      .copy(u)
+      .multiplyScalar(-Math.cos(K.bridle))
+      .addScaledVector(this.nose, Math.sin(K.bridle))
+      .normalize();
+    this.ext.set(0, 0, 0);
+    if (r.k < 1) return false;
+    this.vel.multiplyScalar(0.3);
+    this.rate = 0;
+    this.rise = null;
+    this.up = true;
+    return true;
+  }
   yank() {
     if (this.tug > -K.tugRest) return false;
     this.tug = K.tugTime;

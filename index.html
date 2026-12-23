@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <title>Pipa</title>
     <link rel="icon" href="docs/logo.svg" />
-    <meta name="description" content="A 3D kite-fighting game over the rooftops of Rio and São Paulo.">
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="description" content="A 3D kite-fighting game over the rooftops of Rio and the streets of São Paulo.">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Londrina+Solid:wght@400;900&display=swap"
@@ -20,18 +20,35 @@
       }
     </script>
   </head>
-  <body>
+  <body class="release">
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+            <defs>
+              <linearGradient id="steel">
+                <stop offset="0" stop-color="#6d6f70" />
+                <stop offset=".22" stop-color="#d9dbd8" />
+                <stop offset=".5" stop-color="#a4a6a5" />
+                <stop offset=".8" stop-color="#e6e6e1" />
+                <stop offset="1" stop-color="#5d5f60" />
+              </linearGradient>
+              <linearGradient id="round">
+                <stop offset="0" stop-color="#16110f" stop-opacity=".55" />
+                <stop offset=".3" stop-color="#fff" stop-opacity=".12" />
+                <stop offset=".6" stop-color="#16110f" stop-opacity="0" />
+                <stop offset="1" stop-color="#16110f" stop-opacity=".6" />
+              </linearGradient>
+              <pattern id="turns" width="116" height="5" patternUnits="userSpaceOnUse">
+                <path d="M0 0H116V5H0Z" fill="#fff7ea" />
+                <path d="M0 4.4 116 1.2" stroke="#b9a988" stroke-width="1.3" />
+              </pattern>
+              <clipPath id="can"><path d="M30 14 86 13 87 117 29 118Z" /></clipPath>
+            </defs>
       <filter id="rough" x="-5%" y="-10%" width="110%" height="120%">
         <feTurbulence type="fractalNoise" baseFrequency=".055" numOctaves="2" seed="4" />
         <feDisplacementMap in="SourceGraphic" scale="5" />
       </filter>
     </svg>
     <canvas id="view" aria-label="A paper kite in the evening sky over a hillside town"></canvas>
-    <div id="loading">
-      <div id="load"></div>
-      <div id="track"><div id="bar"></div></div>
-    </div>
+    <div id="load" role="status"></div>
     <main id="menu">
       <h1><button id="go" aria-label="Pipa, start the game"><svg id="logo" aria-hidden="true" viewBox="0 0 600 740">
 <path fill="#16110f" transform="translate(9 11)" d="M299.0 15.2L319.3 27.8L337.2 43.2L354.7 56.3L370.9 69.7L396.9 85.0L411.7 100.1L429.5 112.7L452.6 132.5L465.6 141.7L487.1 159.1L501.8 168.3L522.2 187.8L542.8 199.6L556.2 216.1L577.8 231.8L565.0 246.2L546.2 274.4L534.1 289.8L520.6 303.5L507.6 325.7L487.1 352.1L470.5 367.7L461.3 383.4L445.4 401.4L425.1 427.9L414.9 443.3L400.3 461.4L388.8 481.0L371.2 504.7L352.8 525.6L347.2 539.6L329.4 562.9L313.9 580.1L299.6 600.3L286.6 579.0L273.2 564.9L254.1 538.7L237.7 518.9L230.5 506.7L213.3 483.5L200.9 466.1L183.5 438.6L168.1 424.0L153.3 405.3L145.1 389.0L126.3 369.7L107.3 345.3L96.9 331.5L79.4 304.4L67.3 293.9L47.2 267.6L36.1 248.5L21.9 231.9L39.1 217.3L59.5 200.6L76.8 187.9L96.4 176.8L116.1 159.8L133.3 142.1L155.9 130.2L173.0 114.5L193.8 100.9L204.5 87.3L223.1 71.7L240.8 58.1L258.2 46.4L276.9 32.2Z"/>
@@ -91,29 +108,10 @@
         <div id="small"></div>
       </div>
       <div id="arrows" aria-hidden="true"></div>
+      <div id="stick" aria-hidden="true"><i id="knob"></i></div>
       <div id="bl">
         <div class="reel">
           <svg id="tincan" viewBox="0 0 116 128" role="img" aria-label="Line left on the tin">
-            <defs>
-              <linearGradient id="steel">
-                <stop offset="0" stop-color="#6d6f70" />
-                <stop offset=".22" stop-color="#d9dbd8" />
-                <stop offset=".5" stop-color="#a4a6a5" />
-                <stop offset=".8" stop-color="#e6e6e1" />
-                <stop offset="1" stop-color="#5d5f60" />
-              </linearGradient>
-              <linearGradient id="round">
-                <stop offset="0" stop-color="#16110f" stop-opacity=".55" />
-                <stop offset=".3" stop-color="#fff" stop-opacity=".12" />
-                <stop offset=".6" stop-color="#16110f" stop-opacity="0" />
-                <stop offset="1" stop-color="#16110f" stop-opacity=".6" />
-              </linearGradient>
-              <pattern id="turns" width="116" height="5" patternUnits="userSpaceOnUse">
-                <path d="M0 0H116V5H0Z" fill="#fff7ea" />
-                <path d="M0 4.4 116 1.2" stroke="#b9a988" stroke-width="1.3" />
-              </pattern>
-              <clipPath id="can"><path d="M30 14 86 13 87 117 29 118Z" /></clipPath>
-            </defs>
             <path d="M34 20 92 19 93 123 34 124Z" fill="#16110f" />
             <g clip-path="url(#can)">
               <path d="M28 12H88V120H28Z" fill="#d8154f" />
@@ -127,7 +125,7 @@
               <path d="M28 12H88V120H28Z" fill="url(#round)" />
             </g>
             <path d="M27 10 89 9 89 16 27 17ZM27 114 89 113 90 120 26 121Z" fill="url(#steel)" stroke="#16110f" stroke-width="2" />
-            <path id="wound" fill="url(#turns)" stroke="#16110f" stroke-width="2.5" stroke-linejoin="round" />
+            <path id="wound" d="M8 38 108 37Q114 66 109 94L10 95Q4 66 8 38Z" fill="url(#turns)" stroke="#16110f" stroke-width="2.5" stroke-linejoin="round" />
             <path id="shade" fill="url(#round)" opacity=".5" />
             <path id="lead" fill="none" stroke="#fff7ea" stroke-width="2" />
           </svg>
@@ -149,7 +147,7 @@
         <button id="tug">
           <svg viewBox="0 0 26 26" aria-hidden="true">
             <path d="M13 2 22 12H4ZM13 13 22 23H4Z" fill="currentColor" /></svg
-          >Pull</button
+          ><span>Pull</span></button
         ><button id="tin">
           <svg viewBox="0 0 26 26" aria-hidden="true">
             <path d="M13 3 23 15H17V23H9V15H3Z" fill="currentColor" /></svg
@@ -162,13 +160,17 @@
       </div>
       <div id="btns">
         <button id="cam">Follow pipa</button><button id="mute">Sound on</button
-        ><button id="pausebtn">Pause</button>
+        ><button id="pausebtn"><span>Pause</span></button>
       </div>
     </div>
     <div id="pause">
       <h2>Paused</h2>
       <button id="resume">Keep flying</button>
       <button id="pausewall">Your pipas</button>
+      <div id="pauserow">
+        <button id="cam2"></button>
+        <button id="mute2"></button>
+      </div>
     </div>
     <script type="module" src="js/main.js"></script>
   </body>

@@ -22,6 +22,7 @@ let uid = 0;
 const AGILE = { lean: 2, quick: 1.7, bite: 1.2 }; // player handling
 const HUNTER = { lean: 1.85, quick: 1.35, bite: 0.6 };
 // straight down, a touch off vertical (rad from the top of the sky), and when to pull out
+export const FIRST = 50; // metres let out before a game
 const DIVE = { lean: Math.PI - 0.13, time: 1.3, speed: 30, room: 7, brake: 0.6 };
 const SLIP = { swing: 0.55, flee: 0.3, back: 0.6 }; // untangling per second, free at 1
 
@@ -32,8 +33,8 @@ const EYE = new Vector3(2.2, 5, 13.8), // from the hand
     return [(p.x - eye.x) / z, (p.y - eye.y) / z];
   },
   turn = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0;
-function looksCrossed(me, r) {
-  const eye = v.copy(me.hand).add(EYE),
+function looksCrossed(me, r, from) {
+  const eye = v.copy(me.hand).add(from),
     a = seen(me.hand, eye),
     b = seen(me.pos, eye),
     c = seen(r.hand, eye),
@@ -46,6 +47,7 @@ export class Game {
     Object.assign(this, { hand, homes, roofAt, emit, names });
     this.wind = new Wind(Math.random() * 400);
     this.handling = {};
+    this.az = 0; // where the first pipa heads
     this.reset(false);
   }
   reset(playing) {
@@ -66,6 +68,11 @@ export class Game {
     this.contact = null;
     this.spawn = playing ? 5 : 0;
     if (!playing) for (let i = 0; i < 3; i++) this.addRival();
+  }
+  // a fresh pipa in his hand, about to be let out
+  hold(secs = 4.2, cap = 1) {
+    this.me = this.make(this.hand, 0);
+    this.me.rise = { k: 0, secs, cap };
   }
   make(hand, look) {
     const f = new Flyer(hand);
@@ -178,7 +185,9 @@ export class Game {
     W.floor = Math.max(0, W.floor - dt * 0.8);
     if (me && me.age < 7) W.floor = Math.min(6.4, W.floor + dt * 3); // minimum wind at launch
     W.step(dt);
-    if (me) {
+    if (me?.rise) {
+      if (me.release(dt, FIRST, this.az, W)) this.emit('up');
+    } else if (me) {
       if (input.tug) {
         input.tug = false;
         if (me.age > 1 && me.yank()) this.emit('tug');
@@ -327,7 +336,7 @@ export class Game {
         const x = crossing(me, r, X);
         const inside = x.s > 0.12 && x.s < 0.985 && x.t > 0.12 && x.t < 0.985;
         // lines that stay crossed on screen catch, even with some depth between them
-        r.over = x.gap < 18 && looksCrossed(me, r) ? (r.over ?? 0) + dt : 0;
+        r.over = x.gap < 18 && looksCrossed(me, r, this.eye ?? EYE) ? (r.over ?? 0) + dt : 0;
         if ((inside && x.gap < 3.2) || r.over > 0.35) {
           c = this.contact = {
             r,
