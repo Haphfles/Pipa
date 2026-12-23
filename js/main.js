@@ -4,7 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Sky, SUN } from './sky.js';
-import { buildWorld } from './world.js';
+import { PLACES } from './places.js';
 import { PipaKit, Pipa, Kid, LOOKS, lineU } from './models.js';
 import { Game } from './game.js';
 import { K, noise1 } from './physics.js';
@@ -63,9 +63,10 @@ const grade = new ShaderPass({
     t: { value: 0 },
     asp: { value: 1 },
     hurt: { value: 0 },
+    film: { value: 0 },
   },
   vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }',
-  fragmentShader: `varying vec2 u; uniform sampler2D tDiffuse; uniform vec3 sunP; uniform float t,asp,hurt;
+  fragmentShader: `varying vec2 u; uniform sampler2D tDiffuse; uniform vec3 sunP; uniform float t,asp,hurt,film;
     float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
     vec3 aces(vec3 c){ c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*c; c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.432951)+.238081); return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.); }
     void main(){ vec2 d=u-.5; float r2=dot(d*vec2(asp,1.),d*vec2(asp,1.)); vec2 ca=d*r2*.0035;
@@ -73,7 +74,7 @@ const grade = new ShaderPass({
       if(sunP.z>0.){ vec2 s=(sunP.xy-u)/26.*.82; vec2 p=u+s*h(gl_FragCoord.xy+t); vec3 g=vec3(0); float w=1.; for(int i=0;i<26;i++){ vec3 q=texture2D(tDiffuse,p).rgb; g+=max(vec3(0),min(q,5.)-1.9)*w; w*=.955; p+=s; } c+=g*.0062*sunP.z*vec3(1.,.8,.55); }
       c*=.7; float l=dot(c,vec3(.21,.72,.07)); c=mix(vec3(l),c,1.12); c*=mix(vec3(.93,.99,1.1),vec3(1.05,1.,.93),smoothstep(.02,.6,l));
       c=aces(c); c=mix(c,c*c*(3.-2.*c),.22); c*=1.-r2*.42; c=mix(c,vec3(dot(c,vec3(.33)))*vec3(.95,.9,.92),hurt*.55);
-      c=pow(c,vec3(1./2.2)); c+=(h(gl_FragCoord.xy*1.3+fract(t)*91.)-.5)*.028*(1.-min(1.,l)*.7); gl_FragColor=vec4(c,1.); }`,
+      c=pow(c,vec3(1./2.2)); if(film>0.){ float y=dot(c,vec3(.3,.59,.11)); vec3 k=mix(vec3(y),c,.86); k=k*vec3(.93,.885,.80)+vec3(.052,.040,.050); k=mix(k,k*vec3(1.05,1.,.90),smoothstep(.35,.9,y)); c=mix(c,k,film); c+=(h(gl_FragCoord.xy*.62+fract(t*1.7)*57.)-.5)*.03*film; } c+=(h(gl_FragCoord.xy*1.3+fract(t)*91.)-.5)*.028*(1.-min(1.,l)*.7); gl_FragColor=vec4(c,1.); }`,
 });
 const comp = new EffectComposer(
   R,
@@ -107,30 +108,31 @@ let world,
   kit,
   kid,
   game,
-  others = [];
+  others = [],
+  place = null, // everything that belongs to the current place
+  where = PLACES[store.get('pipa-place')] ? store.get('pipa-place') : 'rio';
 const views = new Map(),
   hand = V(0, 0, 0);
 const snd = new Sound();
 snd.on = store.get('pipa-mute') !== '1';
 function build() {
+  const at = PLACES[where];
+  clear();
   scene.environment = sky.environment();
-  scene.environmentIntensity = 0.85;
-  world = buildWorld(scene, sky);
-  kit = new PipaKit(sky);
-  kid = new Kid(sky, scene, { num: true });
+  scene.environmentIntensity = at.light;
+  if (wall) wall.scene.environment = scene.environment;
+  grade.uniforms.film.value = at.film;
+  $('view').setAttribute('aria-label', at.aria);
+  scene.add((place = new THREE.Group()));
+  world = at.build(place, sky);
+  kit ??= new PipaKit(sky);
+  kid = new Kid(sky, place, at.me);
   kid.g.position.set(0, world.LAJE, -2.4);
   kid.g.updateMatrixWorld();
   kid.tip(hand);
-  const wear = [
-    ['#d9d4c8', '#7a1f1f', '#8a5a3c', '#b3202a'],
-    ['#c22f35', '#1d1d22', '#5b3823', null],
-    ['#2f7f6a', '#d6cdb8', '#a06f4c', null],
-    ['#efe9dc', '#20406f', '#4a2d1c', '#1b4d8c'],
-    ['#e07b26', '#2a2a2e', '#7b4f34', null],
-    ['#3b69b5', '#c7b58e', '#6b432b', '#111111'],
-  ];
+  const wear = at.wear;
   others = world.homes.map((h, i) => {
-    const k = new Kid(sky, scene, {
+    const k = new Kid(sky, place, {
       shirt: wear[i][0],
       shorts: wear[i][1],
       skin: wear[i][2],
@@ -140,11 +142,53 @@ function build() {
     k.home = h;
     return k;
   });
-  game = new Game(hand.clone(), world.homes, world.roofAt, event);
+  game = new Game(hand.clone(), world.homes, world.roofAt, event, at.names);
   R.shadowMap.needsUpdate = true;
-  birds();
+  if (!flock.length) birds();
   kit.setDesign(design, ink);
   applyDesign();
+}
+// free the last place before the next one
+function clear() {
+  for (const v of views.values()) v.dispose();
+  views.clear();
+  if (!place) return;
+  const gone = new Set([scene.environment]);
+  place.traverse((o) => {
+    if (o.geometry) gone.add(o.geometry);
+    if (o.isInstancedMesh) gone.add(o);
+    if (o.shadow) gone.add(o.shadow);
+    for (const m of [o.material ?? []].flat()) {
+      gone.add(m);
+      for (const v of Object.values(m)) if (v?.isTexture) gone.add(v);
+    }
+  });
+  scene.remove(place);
+  for (const g of gone) g?.dispose();
+}
+// Places
+function places() {
+  $('places').replaceChildren(
+    ...Object.entries(PLACES).map(([id, p]) => {
+      const b = document.createElement('button');
+      b.textContent = p.label;
+      b.setAttribute('aria-pressed', id === where);
+      b.onclick = () => travel(id);
+      return b;
+    }),
+  );
+}
+$('places').onclick = (e) => e.stopPropagation();
+async function travel(id) {
+  if (mode !== 'menu' || id === where) return;
+  mode = 'load';
+  where = id;
+  store.set('pipa-place', id);
+  $('bar').style.transform = 'scaleX(0)';
+  document.body.classList.remove('ready');
+  await new Promise((r) => setTimeout(r, still ? 0 : 500));
+  await arrive();
+  $('places').querySelector('[aria-pressed=true]').focus({ preventScroll: true });
 }
 // Kite design
 const owned = new Collection(store);
@@ -392,7 +436,16 @@ scene.add(dust);
 // Input
 const keys = new Set(),
   touch = { steer: 0, spool: 0 },
-  input = { steer: 0, spool: 0, tug: false };
+  input = { steer: 0, spool: 0, tug: false, dive: false };
+// let go twice, quickly, to dive
+let lastDown = -1e9;
+function twice() {
+  const now = performance.now();
+  if (now - lastDown < 340) {
+    input.dive = true;
+    lastDown = -1e9;
+  } else lastDown = now;
+}
 let view = store.get('pipa-view') === 'air' ? 'air' : 'laje',
   paused = false;
 const map = {
@@ -416,11 +469,11 @@ addEventListener('keydown', (e) => {
     return;
   }
   const onButton = document.activeElement?.tagName === 'BUTTON';
+  if (mode === 'play' && !paused && map[e.code] === 'D' && !e.repeat) twice();
   if (
     mode === 'menu' &&
     !e.repeat &&
-    !onButton &&
-    (map[e.code] || e.code === 'Space' || e.code === 'Enter')
+    (map[e.code] || (!onButton && (e.code === 'Space' || e.code === 'Enter')))
   ) {
     e.preventDefault();
     begin();
@@ -465,6 +518,7 @@ for (const [id, v] of [
     e.preventDefault();
     b.setPointerCapture(e.pointerId);
     touch.spool = v;
+    if (v < 0) twice();
     b.classList.add('on');
   });
   for (const x of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(x, up);
@@ -552,7 +606,7 @@ let best = +(store.get('pipa-best') || 0);
 let ready = 0; // ignore input briefly after game over
 function begin() {
   if (mode !== 'menu' || performance.now() < ready) return;
-  input.tug = false;
+  input.tug = input.dive = false;
   snd.start();
   for (const v of views.values()) v.dispose();
   views.clear();
@@ -624,6 +678,10 @@ function event(e, r, pts, at) {
     say('Caiu!', 'Your pipa came down on the rooftops', 3.2);
     snd.bad();
     hurt = 0.7;
+  }
+  if (e === 'dive') {
+    snd.dive();
+    return;
   }
   if (e === 'tug') {
     snd.tug();
@@ -714,6 +772,10 @@ const TIPS = [
   [
     'A and D swing it across the sky. Keep holding to dive',
     'Drag anywhere to swing it across the sky. Keep holding to dive',
+  ],
+  [
+    'Tap S twice to dive straight down',
+    'Tap Let go twice to dive straight down',
   ],
   [
     'Sweep your line across a rival’s, then hit Space for quick pulls to saw through',
@@ -925,7 +987,7 @@ function visuals(dt) {
       spP[i * 3 + 2] += spV[i].z * dt;
     }
   sg.attributes.position.needsUpdate = sg.attributes.l.needsUpdate = true;
-  world.sea.material.uniforms.time.value = T;
+  world.tick(T, dt);
   hurt = Math.max(0, hurt - dt * 0.22);
   camera(dt);
   moteM.uniforms.s.value = quality;
@@ -937,6 +999,26 @@ function visuals(dt) {
   g.hurt.value = hurt;
   panel(dt);
   snd.frame(dt, W.speed, me, game.contact);
+}
+// the tin: line wound round it, thinner and shorter as it runs out
+const turns = document.getElementById('turns');
+let outL = K.lineMin; // a cut line stays gone until the next pipa
+function tin(me) {
+  outL = me?.L ?? outL;
+  const left = 1 - Math.max(0, outL - K.lineMin) / (K.lineMax - K.lineMin),
+    w = 29.5 + 23 * Math.sqrt(left) * (0.35 + 0.65 * left),
+    h = 7 + 21 * left,
+    y = 66,
+    s = kid.spin,
+    f = (v) => v.toFixed(1),
+    d = `M${f(58 - w + 3)} ${f(y - h)}L${f(58 + w - 4)} ${f(y - h - 1)}Q${f(58 + w + 2)} ${y} ${f(58 + w - 3)} ${f(y + h)}L${f(58 - w + 4)} ${f(y + h + 1)}Q${f(58 - w - 2)} ${y} ${f(58 - w + 3)} ${f(y - h)}Z`;
+  $('wound').setAttribute('d', d);
+  $('shade').setAttribute('d', d);
+  const ly = y + Math.sin(s * 0.16) * h * 0.75; // the line walks up and down the tin
+  $('lead').setAttribute('d', `M${f(58 + w - 3)} ${f(ly)}L116 ${f(ly * 0.35 - 14)}`);
+  $('label').setAttribute('transform', `translate(${f((((s * 9) % 60) + 60) % 60)} 0)`);
+  turns.setAttribute('patternTransform', `translate(0 ${f((s * 3) % 5)})`);
+  $('tincan').classList.toggle('low', left < 0.15);
 }
 let ptick = 0;
 const arrows = [];
@@ -960,8 +1042,7 @@ function panel(dt) {
     $('tip').classList.add('in');
     setTimeout(() => $('tip').classList.remove('in'), 5200);
   }
-  $('reel').style.transform = `rotate(${((kid.spin * 57.3) % 360).toFixed(1)}deg)`;
-  $('wound').setAttribute('r', (38 - (19 * (me?.L ?? 0)) / K.lineMax).toFixed(1));
+  tin(me);
   const c = game.contact;
   $('fight').classList.toggle('in', !!c);
   if (c && me) {
@@ -1054,7 +1135,7 @@ function radar() {
   mg.clearRect(0, 0, mc.width, mc.height);
   mg.lineCap = mg.lineJoin = 'round';
   mg.textAlign = 'center';
-  mg.font = '700 25px Figtree,system-ui,sans-serif';
+  mg.font = '400 28px "Londrina Solid",Impact,sans-serif';
   const draw = (f, color, w) => {
     mg.beginPath();
     let on = f === me;
@@ -1133,7 +1214,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   const raw = (now - last) / 1000;
   last = now;
-  if (paused || raw > 1) return;
+  if (paused || mode === 'load' || raw > 1) return;
   const dt = Math.min(raw, 0.05);
   frame(dt);
   // lower the resolution if frames are slow
@@ -1147,8 +1228,9 @@ function loop(now) {
     }
   }
 }
-async function boot() {
-  await loadInk();
+async function arrive() {
+  sky.set(PLACES[where].sky);
+  places();
   let p = 0;
   while (p < 1) {
     p = sky.first();
@@ -1158,6 +1240,8 @@ async function boot() {
   await new Promise((r) => setTimeout(r, 30));
   build();
   mode = 'menu';
+  cut = true;
+  track.pos.set(0, 60, -40);
   badge();
   game.wind.fixed = 5;
   for (let i = 0; i < 240 * 9; i++)
@@ -1167,6 +1251,10 @@ async function boot() {
   comp.render(0.016);
   $('bar').style.transform = 'scaleX(1)';
   document.body.classList.add('ready');
+}
+async function boot() {
+  await loadInk();
+  await arrive();
   requestAnimationFrame((t) => {
     last = t;
     loop(t);

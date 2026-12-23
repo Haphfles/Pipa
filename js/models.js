@@ -745,11 +745,17 @@ export class Kid {
     sp.add(ax);
     g.add(sp);
     add(new THREE.CylinderGeometry(0.014, 0.014, 0.42, 10), W, 0, 0, 0, ax);
-    for (const s of [-1, 1])
-      add(new THREE.CylinderGeometry(0.075, 0.075, 0.014, 24), W, 0, s * 0.075, 0, ax);
-    this.wound = add(new THREE.CylinderGeometry(1, 1, 0.134, 24), Y, 0, 0, 0, ax);
-    for (let i = 0; i < 3; i++)
-      add(new THREE.BoxGeometry(0.03, 0.017, 0.12), Y, 0, 0.075, 0, ax).rotation.y = (i * PI) / 3;
+    // a tin with the line wound round it
+    const tin = sky.haze(
+        new THREE.MeshStandardMaterial({ color: '#c4c6c2', roughness: 0.35, metalness: 0.6 }),
+      ),
+      band = m('#d8154f', 0.5);
+    add(new THREE.CylinderGeometry(0.05, 0.05, 0.2, 24), band, 0, 0, 0, ax);
+    for (const s of [-1, 1]) {
+      add(new THREE.CylinderGeometry(0.0515, 0.0515, 0.03, 24), tin, 0, s * 0.082, 0, ax);
+      add(new THREE.CylinderGeometry(0.056, 0.056, 0.009, 24), tin, 0, s * 0.1, 0, ax);
+    }
+    this.wound = add(new THREE.CylinderGeometry(1, 1, 0.095, 24), Y, 0, 0, 0, ax);
     scene.add(g);
     this.hold = V(0, 1.17, -0.36);
     this.spin = 0;
@@ -774,8 +780,9 @@ export class Kid {
     }
     this.body.rotation.x = lean;
     this.body.position.z = lean * 0.5;
-    const wr = 0.06 - (0.032 * L) / 170;
-    this.wound.scale.set(wr, 1, wr);
+    const left = 1 - L / 170,
+      wr = 0.0525 + 0.034 * left;
+    this.wound.scale.set(wr, 0.35 + 0.65 * left, wr);
     this.spool.position.copy(this.hold);
     this.spool.position.y += rl * sin(t * 13) * 0.012;
     this.spool.rotation.x = this.spin;
