@@ -21,9 +21,6 @@ const X = { p: new Vector3(), q: new Vector3() };
 let uid = 0;
 const AGILE = { lean: 2, quick: 1.7, bite: 1.2 }; // player handling
 const HUNTER = { lean: 1.85, quick: 1.35, bite: 0.6 };
-// straight down, a touch off vertical (rad from the top of the sky), and when to pull out
-export const FIRST = 50; // metres let out before a game
-const DIVE = { lean: Math.PI - 0.13, time: 1.3, speed: 30, room: 7, brake: 0.6 };
 const SLIP = { swing: 0.55, flee: 0.3, back: 0.6 }; // untangling per second, free at 1
 
 // do two lines cross as seen from the player's roof?
@@ -33,8 +30,8 @@ const EYE = new Vector3(2.2, 5, 13.8), // from the hand
     return [(p.x - eye.x) / z, (p.y - eye.y) / z];
   },
   turn = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0;
-function looksCrossed(me, r, from) {
-  const eye = v.copy(me.hand).add(from),
+function looksCrossed(me, r) {
+  const eye = v.copy(me.hand).add(EYE),
     a = seen(me.hand, eye),
     b = seen(me.pos, eye),
     c = seen(r.hand, eye),
@@ -43,11 +40,10 @@ function looksCrossed(me, r, from) {
 }
 
 export class Game {
-  constructor(hand, homes, roofAt, emit, names = NAMES) {
-    Object.assign(this, { hand, homes, roofAt, emit, names });
+  constructor(hand, homes, roofAt, emit) {
+    Object.assign(this, { hand, homes, roofAt, emit });
     this.wind = new Wind(Math.random() * 400);
     this.handling = {};
-    this.az = 0; // where the first pipa heads
     this.reset(false);
   }
   reset(playing) {
@@ -69,11 +65,6 @@ export class Game {
     this.spawn = playing ? 5 : 0;
     if (!playing) for (let i = 0; i < 3; i++) this.addRival();
   }
-  // a fresh pipa in his hand, about to be let out
-  hold(secs = 4.2, cap = 1) {
-    this.me = this.make(this.hand, 0);
-    this.me.rise = { k: 0, secs, cap };
-  }
   make(hand, look) {
     const f = new Flyer(hand);
     f.id = ++uid;
@@ -90,7 +81,7 @@ export class Game {
       h = v.copy(home).add(g.set(0, 1.2, 0));
     const f = this.make(h, 1 + (this.nextName % 5));
     f.home = home;
-    f.name = this.names[this.nextName++ % this.names.length];
+    f.name = NAMES[this.nextName++ % NAMES.length];
     f.skill = clamp(0.1 + this.cuts * 0.07, 0, 1);
     f.mode = 'roam';
     f.timer = 6 + Math.random() * 5;
@@ -185,27 +176,15 @@ export class Game {
     W.floor = Math.max(0, W.floor - dt * 0.8);
     if (me && me.age < 7) W.floor = Math.min(6.4, W.floor + dt * 3); // minimum wind at launch
     W.step(dt);
-    if (me?.rise) {
-      if (me.release(dt, FIRST, this.az, W)) this.emit('up');
-    } else if (me) {
+    if (me) {
       if (input.tug) {
         input.tug = false;
         if (me.age > 1 && me.yank()) this.emit('tug');
       }
-      if (input.dive) {
-        input.dive = false;
-        if (me.up && me.age > 1 && !me.dive) {
-          this.quick = me.quick;
-          me.dive = { t: 0, side: (me.psi || me.vel.x || 1) < 0 ? -1 : 1 };
-          this.emit('dive');
-        }
-      }
       if (me.L > 42 || me.age > 7 || input.spool) me.up = true;
       if (!me.up || me.age < 1) {
         me.step(dt, input.steer * 0.4, me.pos.y < me.hand.y + 1 ? 0.6 : me.L < 42 ? -0.8 : 0, W);
-      } else if (this.diving(dt, input))
-        me.step(dt, (me.dive.side * DIVE.lean) / me.lean, 0, W);
-      else me.step(dt, input.steer, input.spool, W);
+      } else me.step(dt, input.steer, input.spool, W);
       if (!this.contact) me.line = Math.min(1, me.line + dt * 0.05);
       if (me.pos.y < this.roofAt(me.pos.x, me.pos.z) + 1) {
         this.lose(null);
@@ -287,32 +266,6 @@ export class Game {
       }
     }
   }
-  // nose down on a tight line until it is time to pull out
-  diving(dt, input) {
-    const me = this.me,
-      d = me.dive;
-    if (!d) return false;
-    d.t += dt;
-    const room = me.pos.y - this.roofAt(me.pos.x, me.pos.z);
-    if (
-      (d.t > DIVE.time && input.spool >= 0) ||
-      input.spool > 0 ||
-      Math.abs(input.steer) > 0.35 ||
-      room < DIVE.room + Math.max(0, -me.vel.y) * DIVE.brake
-    ) {
-      me.dive = null;
-      me.quick = this.quick;
-      return false;
-    }
-    // flick over fast, then fall nose first
-    me.quick = this.quick * 3;
-    if (Math.cos(me.psi) < -0.3) {
-      const { h0, side } = me.frame();
-      v.copy(h0).multiplyScalar(Math.cos(me.psi)).addScaledVector(side, Math.sin(me.psi));
-      me.ext.addScaledVector(v, clamp((DIVE.speed - me.vel.dot(v)) * 0.8, 0, 13));
-    }
-    return true;
-  }
   drop(l) {
     this.loose.splice(this.loose.indexOf(l), 1);
   }
@@ -336,7 +289,7 @@ export class Game {
         const x = crossing(me, r, X);
         const inside = x.s > 0.12 && x.s < 0.985 && x.t > 0.12 && x.t < 0.985;
         // lines that stay crossed on screen catch, even with some depth between them
-        r.over = x.gap < 18 && looksCrossed(me, r, this.eye ?? EYE) ? (r.over ?? 0) + dt : 0;
+        r.over = x.gap < 18 && looksCrossed(me, r) ? (r.over ?? 0) + dt : 0;
         if ((inside && x.gap < 3.2) || r.over > 0.35) {
           c = this.contact = {
             r,

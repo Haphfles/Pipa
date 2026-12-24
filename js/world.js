@@ -4,15 +4,14 @@ import { SUN, PANO_GLSL, HAZE } from './sky.js';
 const { sin, cos, abs, max, min, floor, hypot, PI, exp } = Math;
 
 let sd = 11;
-export const seed = (n) => (sd = n);
 export const rnd = () => (sd = (sd * 48271) % 2147483647) / 2147483647;
-export const rr = (a, b) => a + (b - a) * rnd(),
+const rr = (a, b) => a + (b - a) * rnd(),
   pick = (a) => a[floor(rnd() * a.length)];
-export const h2 = (x, y) => {
+const h2 = (x, y) => {
   const s = sin(x * 127.1 + y * 311.7) * 43758.5453;
   return s - floor(s);
 };
-export const sm = (a, b, x) => {
+const sm = (a, b, x) => {
   x = min(1, max(0, (x - a) / (b - a)));
   return x * x * (3 - 2 * x);
 };
@@ -26,7 +25,7 @@ const vn = (x, y) => {
     (h2(X, Y + 1) * (1 - u) + h2(X + 1, Y + 1) * u) * v
   );
 };
-export const fbm = (x, y, o = 4) => {
+const fbm = (x, y, o = 4) => {
   let a = 0.5,
     s = 0;
   for (let i = 0; i < o; i++) {
@@ -51,7 +50,7 @@ export function ground(x, z) {
   return h - (z < shore ? min(14, (shore - z) * 0.09) : 0) - 0.5;
 }
 
-export function canvasTex(w, h, draw, srgb = true) {
+function canvasTex(w, h, draw, srgb = true) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -62,14 +61,14 @@ export function canvasTex(w, h, draw, srgb = true) {
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-export const speck = (g, w, h, n, a, dark = '0,0,0', light = '255,255,255') => {
+const speck = (g, w, h, n, a, dark = '0,0,0', light = '255,255,255') => {
   for (let i = 0; i < n; i++) {
     g.fillStyle = `rgba(${rnd() < 0.5 ? dark : light},${rnd() * a})`;
     const s = 1 + rnd() * 3;
     g.fillRect(rnd() * w, rnd() * h, s, s);
   }
 };
-export const streaks = (g, w, h, n) => {
+const streaks = (g, w, h, n) => {
   for (let i = 0; i < n; i++) {
     const x = rnd() * w,
       l = h * rr(0.2, 0.9),
@@ -81,7 +80,7 @@ export const streaks = (g, w, h, n) => {
   }
 };
 
-export class Buf {
+class Buf {
   constructor() {
     this.p = [];
     this.n = [];
@@ -158,7 +157,6 @@ const PAINT = [
 ].map(col);
 
 export function buildWorld(scene, sky) {
-  seed(11);
   const std = (o) =>
     sky.haze(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, ...o }));
   const add = (g, m, sh = true) => {
@@ -878,5 +876,5 @@ export function buildWorld(scene, sky) {
     for (const r of roofs) if (abs(r.x - x) < r.w / 2 && abs(r.z - z) < r.d / 2) y = max(y, r.y);
     return y;
   };
-  return { LAJE, homes, sun, roofAt, tick: (t) => (sea.material.uniforms.time.value = t) };
+  return { LAJE, homes, sun, sea, roofAt };
 }

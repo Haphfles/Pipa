@@ -139,9 +139,6 @@ export class Sound {
   tug() {
     if (this.c) this.hit(1100, 0.12, 0.45);
   }
-  dive() {
-    if (this.c) this.sweep('bandpass', 1.4, 500, 1900, 0.7, 0.32, 0, 0.25);
-  }
   // filtered noise with a moving centre
   sweep(type, q, f0, f1, len, v, when = 0, attack = 0.001) {
     const c = this.c,
