@@ -2,6 +2,7 @@
 import { buildWorld } from './world.js';
 import { buildSaoPaulo } from './saopaulo.js';
 import { buildTucuruvi } from './tucuruvi.js';
+import { buildDublin } from './dublin.js';
 
 export const PLACES = {
   rio: {
@@ -56,5 +57,23 @@ export const PLACES = {
       ['#c22f35', '#1d1d22', '#5b3823', null],
     ],
     names: ['Marcelinho', 'Cidinha', 'Nenê', 'Sandrinha', 'Tuca', 'Rogério', 'Beto', 'Kátia', 'Vaguinho', 'Zé Carlos'],
+  },
+  dublin: {
+    label: 'Dublin',
+    aria: 'A paper kite in the morning sky over the Liffey, from a rooftop in the middle of Dublin',
+    build: buildDublin,
+    sky: { sun: [0.44, 0.21, -0.87], mie: 0.8, cover: 0.03, air: [0.98, 1.0, 1.07, 0.5] },
+    light: 1.15,
+    film: 0,
+    me: { num: true, shirt: '#5aa9dd', shorts: '#1b2a52', trim: '#1b2a52', ink: '#1b2a52', stripe: '#5aa9dd', band: '#1b2a52', feet: 'boots' },
+    wear: [
+      ['#1f7a48', '#f4efe2', '#e3b492', '#1d1d22'],
+      ['#c8322a', '#f4efe2', '#d9a27e', null],
+      ['#f0c02c', '#1f7a48', '#6b432b', null],
+      ['#8f2f3c', '#1d1d22', '#e8bd9d', '#8f2f3c'],
+      ['#f4efe2', '#1f4f8f', '#a06f4c', null],
+      ['#ef7a1e', '#2a2a2e', '#dca985', null],
+    ],
+    names: ['Cian', 'Aoife', 'Dara', 'Saoirse', 'Oisín', 'Niamh', 'Tadhg', 'Ciara', 'Fionn', 'Róisín'],
   },
 };

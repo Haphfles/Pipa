@@ -86,10 +86,11 @@ function noise3D(N) {
 const bakeFrag = /* glsl */ `
 precision highp float; precision highp sampler3D;
 in vec2 vUv; out vec4 o;
-uniform sampler3D N; uniform vec3 sun; uniform float time;
+uniform sampler3D N; uniform vec3 sun; uniform float time,mie,cover;
 ${PANO_GLSL}
 const float RE=6360e3, RA=6420e3;
-const vec3 BR=vec3(5.8,13.5,33.1)*1e-6, BO=vec3(.65,1.88,.085)*1e-6; const float BM=3.6e-6;
+const vec3 BR=vec3(5.8,13.5,33.1)*1e-6, BO=vec3(.65,1.88,.085)*1e-6; 
+#define BM (3.6e-6*mie)
 vec2 sph(vec3 p, vec3 d, float r){ float b=dot(p,d), c=dot(p,p)-r*r, h=b*b-c; if(h<0.) return vec2(1e9,-1e9); h=sqrt(h); return vec2(-b-h,-b+h); }
 vec3 sunT(vec3 p){ float t=sph(p,sun,RA).y, s=t/8.; vec3 a=vec3(0); for(int i=0;i<8;i++){ float h=max(0.,length(p+sun*s*(float(i)+.5))-RE); a+=(BR*exp(-h/8e3)+BM*1.1*exp(-h/1200.)+BO*max(0.,1.-abs(h-25e3)/15e3))*s; } return exp(-a); }
 vec3 scatter(vec3 d, float tmax){
@@ -104,7 +105,7 @@ float dens(vec3 p, bool fine){
   float h=(length(p)-RE-C0)/(C1-C0); if(h<0.||h>1.) return 0.;
   vec3 q=p-vec3(0,RE,0); q.z-=time*9.; q.x+=time*2.;
   float cov=texture(N,vec3(mat2(.8,.6,-.6,.8)*q.xz/21000.,.37)).b*.62+texture(N,vec3(mat2(.45,.89,-.89,.45)*q.xz/7600.,.71)).b*.38;
-  cov=smoothstep(.36,.62,cov);
+  cov=smoothstep(.36,.62,cov+cover);
   vec3 q1=mat3(.36,.48,-.8,-.8,.6,0.,.48,.64,.6)*q, q2=mat3(.6,0.,.8,.64,.6,-.48,-.48,.8,.36)*q;
   float base=texture(N,q1/5600.).r*.62+texture(N,q2/2900.).r*.38;
   float prof=smoothstep(0.,.09,h)*(1.-smoothstep(.25+.7*cov,.45+.75*cov,h));
@@ -168,7 +169,7 @@ export class Sky {
         'precision highp sampler3D;',
       ),
       vertexShader: 'out vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
-      uniforms: { N: { value: noise3D(64) }, sun: { value: SUN }, time: { value: 0 } },
+      uniforms: { N: { value: noise3D(64) }, sun: { value: SUN }, time: { value: 0 }, mie: { value: 1 }, cover: { value: 0 } },
     });
     const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bake);
     q.frustumCulled = false;
@@ -182,6 +183,7 @@ export class Sky {
       panoA: { value: this.t[0].texture },
       panoB: { value: this.t[1].texture },
       panoMix: { value: 0 },
+      air: { value: new THREE.Vector4(1.05, 0.95, 1.03, 1) },
     };
     this.dome = new THREE.Mesh(
       new THREE.SphereGeometry(9000, 48, 24),
@@ -214,6 +216,19 @@ export class Sky {
     r.render(this.scene, this.cam);
     r.setRenderTarget(old);
     r.autoClear = ac;
+  }
+  // another place, another sky: call first() again after this
+  set({ sun, mie = 1, cover = 0, air = [1.05, 0.95, 1.03, 1] }) {
+    SUN.set(...sun).normalize();
+    this.bake.uniforms.mie.value = mie;
+    this.bake.uniforms.cover.value = cover;
+    this.u.air.value.set(...air);
+    this.strip = 0;
+    this.mix = 0;
+    this.ready = false;
+    this.u.panoA.value = this.t[0].texture;
+    this.u.panoB.value = this.t[1].texture;
+    this.u.panoMix.value = 0;
   }
   // first paint: returns progress 0..1
   first() {
@@ -280,6 +295,7 @@ export class Sky {
   }
 }
 export const HAZE = /* glsl */ `
+uniform vec4 air;
 vec3 haze(vec3 c, vec3 w){ vec3 v=w-cameraPosition; float d=length(v); v/=d; float mu=max(0.,dot(v,hSun));
-  float dn=exp(-max(0.,min(w.y,cameraPosition.y))/260.); float f=1.-exp(-pow(d*dn/5200.,.92)*(1.+1.6*pow(mu,6.)));
-  vec3 k=textureLod(panoA,panoUV(normalize(vec3(v.x,.028+max(v.y,0.)*.25,v.z))),5.5).rgb*vec3(1.05,.95,1.03); k+=vec3(1.,.66,.34)*pow(mu,14.)*.12; return mix(c,k*.92,f); }`;
+  float dn=exp(-max(0.,min(w.y,cameraPosition.y))/260.); float f=1.-exp(-pow(d*dn*air.w/5200.,.92)*(1.+1.6*pow(mu,6.)));
+  vec3 k=textureLod(panoA,panoUV(normalize(vec3(v.x,.028+max(v.y,0.)*.25,v.z))),5.5).rgb*air.rgb; k+=vec3(1.,.66,.34)*pow(mu,14.)*.12; return mix(c,k*.92,f); }`;
