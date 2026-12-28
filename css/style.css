@@ -733,6 +733,14 @@ button:focus-visible {
 #pausewall:disabled {
   display: none;
 }
+#pause #cities {
+  align-self: auto;
+  margin: 2px 0 4px;
+  padding: 0 16px;
+}
+#cities[hidden] {
+  display: none;
+}
 #quit {
   min-height: 52px;
   padding: 0 28px;
@@ -749,7 +757,7 @@ button:focus-visible {
 }
 
 /* places */
-#places {
+:is(#places, #cities) {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 26px;
@@ -757,7 +765,7 @@ button:focus-visible {
   cursor: default;
   align-self: flex-start;
 }
-#places button {
+:is(#places, #cities) button {
   background: none;
   border-radius: 0;
   padding: 0;
@@ -767,10 +775,10 @@ button:focus-visible {
   text-shadow: 0 1px 12px rgba(0, 0, 0, 0.7);
   box-shadow: none;
 }
-#places button:hover {
+:is(#places, #cities) button:hover {
   opacity: 1;
 }
-#places [aria-pressed='true'] {
+:is(#places, #cities) [aria-pressed='true'] {
   opacity: 1;
   font-weight: 400;
   text-decoration: underline 3px var(--hot);
@@ -896,27 +904,27 @@ h1 {
 }
 
 /* places: a brush stroke under the one you picked */
-#places {
+:is(#places, #cities) {
   margin-top: 22px;
   gap: 4px 14px;
 }
-#places button {
+:is(#places, #cities) button {
   font-size: 27px;
   font-weight: 400;
   padding: 0 8px;
 }
-#places button::before {
+:is(#places, #cities) button::before {
   top: auto;
   height: 11px;
   bottom: 0;
   background: none;
   clip-path: polygon(0 40%, 18% 12%, 47% 26%, 79% 0, 100% 22%, 93% 58%, 97% 82%, 61% 70%, 30% 100%, 6% 84%);
 }
-#places [aria-pressed='true'] {
+:is(#places, #cities) [aria-pressed='true'] {
   font-weight: 400;
   text-decoration: none;
 }
-#places [aria-pressed='true']::before {
+:is(#places, #cities) [aria-pressed='true']::before {
   background: var(--hot);
 }
 #menu #design {
@@ -1026,7 +1034,7 @@ h1 {
 .touch #start .t {
   display: inline;
 }
-#places {
+:is(#places, #cities) {
   align-self: center;
   justify-content: center;
   margin-top: 16px;
@@ -1100,7 +1108,7 @@ body:not(.ready) #view {
   transition-duration: 0.5s;
 }
 #start,
-#places button {
+:is(#places, #cities) button {
   text-shadow:
     0 1px 3px rgba(22, 17, 15, 0.85),
     0 2px 16px rgba(22, 17, 15, 0.8);
@@ -1408,11 +1416,11 @@ body:not(.ready) #view {
   #menu {
     padding: 20px 18px calc(24px + env(safe-area-inset-bottom));
   }
-  #places {
+  :is(#places, #cities) {
     gap: 2px 8px;
     margin-top: 12px;
   }
-  #places button {
+  :is(#places, #cities) button {
     font-size: 25px;
   }
 }
@@ -1486,5 +1494,43 @@ body:not(.ready) #by,
   }
   #menu {
     padding-bottom: calc(108px + env(safe-area-inset-bottom));
+  }
+}
+/* short screens: the two ways out sit side by side */
+@media (max-height: 560px) {
+  #pause,
+  .touch #pause {
+    grid-template-columns: auto auto;
+    gap: 8px 12px;
+  }
+  #pause > h2,
+  #pause > #resume,
+  #pause > #cities,
+  #pause > #pauserow {
+    grid-column: 1 / -1;
+  }
+  #pause h2 {
+    font-size: 48px;
+  }
+  #pause > button,
+  .touch #pause > button {
+    min-height: 48px;
+    font-size: 21px;
+  }
+  .touch #pause > #pausewall,
+  .touch #pause > #quit {
+    width: 160px;
+  }
+  .touch #pause > #resume,
+  .touch #pauserow {
+    width: 332px;
+  }
+}
+@media (max-height: 560px) {
+  #pausewall {
+    justify-self: end;
+  }
+  #quit {
+    justify-self: start;
   }
 }

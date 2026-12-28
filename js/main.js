@@ -186,17 +186,32 @@ function clear() {
 }
 // Places
 function places() {
-  $('places').replaceChildren(
-    ...Object.entries(PLACES).map(([id, p]) => {
-      const b = document.createElement('button');
-      b.textContent = p.label;
-      b.setAttribute('aria-pressed', id === where);
-      b.onclick = () => travel(id);
-      return b;
-    }),
-  );
+  for (const [row, go] of [
+    ['places', travel],
+    ['cities', move],
+  ])
+    $(row).replaceChildren(
+      ...Object.entries(PLACES).map(([id, p]) => {
+        const b = document.createElement('button');
+        b.textContent = p.label;
+        b.setAttribute('aria-pressed', id === where);
+        b.onclick = () => go(id);
+        return b;
+      }),
+    );
 }
 $('places').onclick = (e) => e.stopPropagation();
+// change city in the middle of a flight: the score, the cuts and the pipas left come along
+let trip = null;
+function move(id) {
+  if (mode !== 'play' || game.over) return;
+  if (id === where) return pause(false);
+  const { score, cuts, caught, lives, streak } = game;
+  toMenu(0);
+  trip = { score, cuts, caught, lives, streak };
+  straight = true;
+  travel(id);
+}
 async function travel(id) {
   if (mode !== 'menu' || id === where) return;
   mode = 'load';
@@ -641,7 +656,7 @@ function pause(v) {
   paused = v;
   keys.clear();
   document.body.classList.toggle('paused', v);
-  $('pausewall').disabled = game.over;
+  $('pausewall').disabled = $('cities').hidden = game.over;
   if (snd.c) v ? snd.c.suspend() : snd.c.resume();
   if (v) $('resume').focus();
 }
@@ -692,6 +707,8 @@ function begin() {
       views.delete(f);
     }
   game.reset(true);
+  if (trip) Object.assign(game, trip);
+  trip = null;
   if (up) {
     up.age = 2;
     game.me = up;
