@@ -636,6 +636,7 @@ $('pausebtn').onclick = (e) => {
   e.target.blur();
 };
 $('resume').onclick = () => pause(false);
+$('quit').onclick = () => toMenu(300);
 function pause(v) {
   paused = v;
   keys.clear();
@@ -647,6 +648,34 @@ function pause(v) {
 let best = +(store.get('pipa-best') || 0);
 let eager = false;
 let ready = 0; // ignore input briefly after game over
+// back to the start, when the last pipa is gone or from the pause menu. What you flew still counts
+function toMenu(wait) {
+  paused = false;
+  keys.clear();
+  snd.c?.resume();
+  hurt = msgT = 0;
+  watch = null;
+  for (const id of ['msg', 'tip', 'fight']) $(id).classList.remove('in');
+  document.body.classList.remove('paused');
+  document.activeElement?.blur();
+  mode = 'menu';
+  ready = performance.now() + wait;
+  const rec = game.score > best;
+  if (rec) store.set('pipa-best', (best = game.score));
+  $('sub').textContent = !(game.score || game.cuts || game.over) ? '' :
+    `${game.score} points. You cut ${game.cuts} and caught ${game.caught}.${rec && game.score ? ' Your best yet.' : ''}`;
+  $('best').textContent = best ? `Best ${best}` : '';
+  document.body.classList.remove('play');
+  document.body.classList.add('over');
+  badge();
+  game.playing = false;
+  game.wind.fixed = 5;
+  game.reset(false);
+  game.hold();
+  for (const v of views.values()) v.dispose();
+  views.clear();
+  cut = true;
+}
 function begin() {
   if (mode === 'rise') {
     eager = true; // starts as soon as the line is out
@@ -754,23 +783,7 @@ function event(e, r, pts, at) {
   if (e === 'over')
     setTimeout(() => {
       if (!game.over) return;
-      mode = 'menu';
-      ready = performance.now() + 1200;
-      const rec = game.score > best;
-      if (rec) store.set('pipa-best', (best = game.score));
-      $('sub').textContent =
-        `${game.score} points. You cut ${game.cuts} and caught ${game.caught}.${rec && game.score ? ' Your best yet.' : ''}`;
-      $('best').textContent = best ? `Best ${best}` : '';
-      document.body.classList.remove('play');
-      document.body.classList.add('over');
-      badge();
-      game.playing = false;
-      game.wind.fixed = 5;
-      game.reset(false);
-      game.hold();
-      for (const v of views.values()) v.dispose();
-      views.clear();
-      cut = true;
+      toMenu(1200);
     }, 4200);
   hud();
 }

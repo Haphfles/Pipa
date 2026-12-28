@@ -733,6 +733,11 @@ button:focus-visible {
 #pausewall:disabled {
   display: none;
 }
+#quit {
+  min-height: 52px;
+  padding: 0 28px;
+  font-size: 20px;
+}
 @media (max-width: 720px) {
   #menu #design {
     position: relative;
@@ -1437,4 +1442,49 @@ body:not(.ready) #view {
 }
 .guest #tl {
   padding-left: 76px;
+}
+
+/* the switch to the man behind the pipa: on the menu only */
+#menu {
+  padding-bottom: calc(clamp(20px, 5vw, 64px) + 78px);
+}
+nav#by {
+  font-size: 19px;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6);
+  left: clamp(20px, 5vw, 64px);
+  bottom: calc(clamp(20px, 5vw, 64px) + 9px);
+}
+#by button::before {
+  z-index: 0;
+  clip-path: none;
+}
+body:not(.ready) #by,
+.play #by,
+.wall #by,
+.edit #by,
+.guest #by {
+  display: none;
+}
+@media (max-width: 760px) {
+  nav#by {
+    font-size: 18px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+  #by div#others {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 0 14px;
+    width: calc(100vw - 40px);
+    left: 0;
+    bottom: calc(100% + 2px);
+  }
+  #by #others b {
+    padding: 0;
+  }
+  #by #others svg {
+    margin: 0 -4px 0 0;
+  }
+  #menu {
+    padding-bottom: calc(108px + env(safe-area-inset-bottom));
+  }
 }
