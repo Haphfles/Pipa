@@ -1462,10 +1462,6 @@ nav#by {
   left: clamp(20px, 5vw, 64px);
   bottom: calc(clamp(20px, 5vw, 64px) + 9px);
 }
-#by button::before {
-  z-index: 0;
-  clip-path: none;
-}
 body:not(.ready) #by,
 .play #by,
 .wall #by,
@@ -1489,11 +1485,14 @@ body:not(.ready) #by,
   #by #others b {
     padding: 0;
   }
+  #by #others a {
+    padding: 8px 0;
+  }
   #by #others svg {
     margin: 0 -4px 0 0;
   }
   #menu {
-    padding-bottom: calc(108px + env(safe-area-inset-bottom));
+    padding-bottom: calc(136px + env(safe-area-inset-bottom));
   }
 }
 /* short screens: the two ways out sit side by side */
@@ -1532,5 +1531,10 @@ body:not(.ready) #by,
   }
   #quit {
     justify-self: start;
+  }
+}
+@media (max-width: 760px) and (max-height: 700px) {
+  #logo {
+    height: min(38vh, 88vw);
   }
 }
